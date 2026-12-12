@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#4f46e5">
+  <title>Campus Crack – Placement Prep</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Campus <span>Crack</span></h1>
+  </header>
+
+  <main>
+    <!-- HOME -->
+    <section id="home" class="panel active">
+      <div class="hello">
+        <h2>Hi there 👋</h2>
+        <p>What do you want to do today?</p>
+      </div>
+
+      <div class="tiles">
+        <button class="tile" data-go="practice"><span>📊</span>Practice Aptitude</button>
+        <button class="tile" data-go="prep"><span>🎤</span>Interview Prep</button>
+        <button class="tile" data-go="resume"><span>📄</span>Make Resume</button>
+        <button class="tile highlight" data-go="book"><span>⭐</span>Book Expert</button>
+      </div>
+
+      <div class="banner" data-go="book">
+        <div>
+          <strong>Mock interview with an HR expert</strong>
+          <p>Starting at just ₹99</p>
+        </div>
+        <span class="arrow">›</span>
+      </div>
+
+      <p class="best" id="bestScore"></p>
+    </section>
+
+    <!-- PRACTICE -->
+    <section id="practice" class="panel">
+      <h2>Aptitude Practice</h2>
+      <div id="quizStart">
+        <p class="hint">Tap a topic to start</p>
+        <div class="list-btns">
+          <button class="big-btn" data-cat="all">🎯 Mixed (all topics)</button>
+          <button class="big-btn" data-cat="Quant">🔢 Quant</button>
+          <button class="big-btn" data-cat="Reasoning">🧩 Reasoning</button>
+          <button class="big-btn" data-cat="Verbal">📝 Verbal</button>
+        </div>
+      </div>
+
+      <div id="quizBox" class="box hidden">
+        <div class="bar"><div id="quizBar"></div></div>
+        <p class="progress" id="quizProgress"></p>
+        <h3 id="quizQuestion"></h3>
+        <div id="quizOptions" class="options"></div>
+        <p id="quizExplain" class="explain"></p>
+        <button id="quizNext" class="btn full hidden">Next</button>
+      </div>
+
+      <div id="quizResult" class="box center hidden">
+        <div class="big-emoji" id="quizEmoji"></div>
+        <h3 id="quizScore"></h3>
+        <button id="quizRestart" class="btn full">Practice again</button>
+        <button class="btn ghost full" data-go="book">Book a mock interview</button>
+      </div>
+    </section>
+
+    <!-- PREP -->
+    <section id="prep" class="panel">
+      <h2>Interview Prep</h2>
+      <div class="seg">
+        <button class="seg-btn active" data-type="HR">HR</button>
+        <button class="seg-btn" data-type="Technical">Technical</button>
+        <button class="seg-btn" data-type="Rounds">Rounds</button>
+      </div>
+      <p class="hint" id="prepHint">Tap a question to see how to answer</p>
+      <div id="prepList"></div>
+    </section>
+
+    <!-- RESUME -->
+    <section id="resume" class="panel">
+      <h2>Resume Builder</h2>
+      <div class="seg">
+        <button class="seg-btn rs active" data-view="edit">✏️ Fill details</button>
+        <button class="seg-btn rs" data-view="preview">👀 Preview</button>
+      </div>
+      <form id="resumeForm" class="box">
+        <label>Full name<input name="name" placeholder="Priya Sharma"></label>
+        <label>Email<input name="email" type="email" placeholder="priya@email.com"></label>
+        <label>Phone<input name="phone" type="tel" placeholder="+91 98765 43210"></label>
+        <label>LinkedIn / GitHub<input name="link" placeholder="linkedin.com/in/priya"></label>
+        <label>About you (1–2 lines)<textarea name="objective" rows="2"></textarea></label>
+        <label>Education <small>one per line</small><textarea name="education" rows="3" placeholder="B.Tech CSE, ABC College – 8.2 CGPA (2027)"></textarea></label>
+        <label>Skills <small>separate with commas</small><input name="skills" placeholder="Java, SQL, Communication"></label>
+        <label>Projects <small>one per line</small><textarea name="projects" rows="3"></textarea></label>
+        <label>Internships <small>one per line</small><textarea name="experience" rows="2"></textarea></label>
+        <label>Achievements <small>one per line</small><textarea name="achievements" rows="2"></textarea></label>
+        <button type="button" class="btn full" id="toPreview">See my resume</button>
+      </form>
+      <div id="resumeView" class="hidden">
+        <div id="resumePreview" class="preview"></div>
+        <button type="button" id="printResume" class="btn full">⬇️ Download PDF</button>
+        <button type="button" class="btn ghost full" data-cv>Get it checked by an expert – ₹99</button>
+      </div>
+    </section>
+
+    <!-- BOOK -->
+    <section id="book" class="panel">
+      <h2>Book an Expert</h2>
+      <p class="hint">Practise with a real HR professional</p>
+      <div id="serviceList"></div>
+
+      <div id="myBookings"></div>
+    </section>
+  </main>
+
+  <!-- Bottom navigation -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="home"><span>🏠</span>Home</button>
+    <button class="nav-btn" data-tab="practice"><span>📊</span>Practice</button>
+    <button class="nav-btn" data-tab="prep"><span>🎤</span>Prep</button>
+    <button class="nav-btn" data-tab="resume"><span>📄</span>Resume</button>
+    <button class="nav-btn" data-tab="book"><span>⭐</span>Book</button>
+  </nav>
+
+  <!-- Booking sheet -->
+  <div id="sheet" class="sheet hidden">
+    <div class="sheet-card">
+      <button class="close" id="sheetClose" aria-label="Close">✕</button>
+
+      <!-- Step 1: details -->
+      <div id="step1">
+        <p class="step">Step 1 of 2 · Your details</p>
+        <h3 id="sheetTitle"></h3>
+        <form id="bookForm">
+          <label>Full name<input name="name" required></label>
+          <label>WhatsApp number<input name="phone" type="tel" required placeholder="10-digit mobile"></label>
+          <label>Email<input name="email" type="email" required></label>
+          <div id="slotFields">
+            <label>Preferred date<input name="date" type="date"></label>
+            <label>Preferred time
+              <select name="time">
+                <option>Morning (10 AM – 1 PM)</option>
+                <option>Afternoon (2 PM – 5 PM)</option>
+                <option>Evening (6 PM – 9 PM)</option>
+              </select>
+            </label>
+            <label>Role / company you're preparing for<input name="role" placeholder="e.g. Software Engineer, TCS"></label>
+          </div>
+          <p class="error" id="bookError"></p>
+          <button type="submit" class="btn full" id="toPay"></button>
+        </form>
+      </div>
+
+      <!-- Step 2: pay -->
+      <div id="step2" class="hidden">
+        <p class="step">Step 2 of 2 · Payment</p>
+        <h3 id="payTitle"></h3>
+        <div class="amount" id="payAmount"></div>
+
+        <a class="btn full upi" id="upiBtn">Pay with UPI app</a>
+        <p class="small center">GPay · PhonePe · Paytm · BHIM</p>
+
+        <div class="qr-wrap">
+          <div id="qr"></div>
+          <p class="small">On a laptop? Scan this QR with your phone.</p>
+        </div>
+
+        <div class="upi-id">
+          <span id="upiText"></span>
+          <button type="button" class="copy" id="copyUpi">Copy</button>
+        </div>
+
+        <a class="btn ghost full hidden" id="cardBtn" target="_blank" rel="noopener">Pay by Card / Netbanking</a>
+
+        <hr>
+        <p class="small"><strong>After paying</strong>, enter the UPI transaction ID (UTR) and confirm on WhatsApp.</p>
+        <input id="utr" placeholder="12-digit UPI transaction ID">
+        <p class="error" id="payError"></p>
+        <button class="btn full green" id="confirmBtn">✅ I've paid – Confirm on WhatsApp</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="config.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
