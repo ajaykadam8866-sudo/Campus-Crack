@@ -57,8 +57,21 @@ function render(){if(!U)return loginView();if(!P||!P.name)return register();
 
 /* ---------- login & registration ---------- */
 function loginView(){$('ws').innerHTML='';$('sub').innerHTML='';
-  app.innerHTML=`<div class="auth"><h1>Crack your campus interview in one go</h1><p class="mute">Free CV check, AI voice and video interviews, and live interviews with an HR expert.</p>
-  <div class="card"><h2>Log in or sign up</h2><p class="sm">Enter your email. We will send you a login link. No password needed.</p><label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="email" placeholder="you@gmail.com"><p class="err" id="lErr" hidden></p><div class="btns"><button data-act="login">Send me the login link</button></div><p class="sm mute" id="lMsg"></p></div></div>`}
+  app.innerHTML=`<section class="landing"><div>
+   <span class="eyebrow">For final-year students \u00b7 Campus placements</span>
+   <h1>Crack your campus interview <em>in one go</em></h1>
+   <p class="lead">Practise with an AI recruiter that reads your CV and the job description, then get honest, specific feedback on every answer.</p>
+   <ul class="perks">
+    <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span><span><b>Free CV check in 2 minutes</b><span>Recruiter-style score, gaps to fix and the questions you will surely face.</span></span></li>
+    <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span><b>Real campus-level AI interviews</b><span>Basic, Detailed and HR rounds, by voice or video, with instant feedback.</span></span></li>
+    <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><span><b>Live mock with an HR expert</b><span>A 1-to-1 Google Meet interview with personal feedback.</span></span></li>
+   </ul>
+   <div class="steps3"><div><b>3</b><span>interview rounds</span></div><div><b>360\u00b0</b><span>CV, JD, attitude, communication</span></div><div><b>PDF</b><span>report you can keep</span></div></div>
+  </div>
+  <div class="card authcard"><h2>Log in or sign up</h2><p class="sm mute">Enter your email and we'll send you a secure login link. No password to remember.</p>
+   <label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="email" inputmode="email" placeholder="you@gmail.com">
+   <p class="err" id="lErr" hidden></p><div class="btns"><button data-act="login">Send me the login link</button></div><p class="sm" id="lMsg"></p>
+   <div class="trust"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Free CV check</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> No password</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Your data stays private</span></div></div></section>`}
 function register(){$('ws').innerHTML='';$('sub').innerHTML=`<button data-act="logout">Log out</button>`;const p=P||{};
   app.innerHTML=`<h1>Register for your free CV check</h1><p class="mute">It takes two minutes. Your CV is read by AI, then you confirm the details so every interview question is accurate.</p>
   <form class="card" id="fReg"><div class="g2">
