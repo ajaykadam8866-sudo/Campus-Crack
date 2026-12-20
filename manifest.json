@@ -1,0 +1,9 @@
+{
+  "name": "CampusCrack AI",
+  "short_name": "CampusCrack",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#111318",
+  "description": "Crack your campus interview in one go."
+}
