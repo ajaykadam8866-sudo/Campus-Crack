@@ -208,3 +208,9 @@ footer{border-top:1px solid var(--line);text-align:center}
   .landing .authcard{order:4;margin:4px 0}.landing .perks{order:5;margin:8px 0 0}.landing .steps3{order:6;margin:0}
   .landing{gap:14px}
 }
+
+/* brand */
+.logo{gap:10px;font-size:19px;letter-spacing:-.02em}
+.logo svg{width:34px;height:34px;flex:none;filter:drop-shadow(0 6px 14px rgba(47,107,255,.45))}
+.logo .wm{font-family:"Plus Jakarta Sans",Figtree,system-ui,sans-serif;font-weight:800;color:var(--ink)}
+.logo .ai{font:800 11px/1 Figtree,system-ui,sans-serif;letter-spacing:.08em;padding:4px 7px;border-radius:6px;background:var(--blueS);color:light-dark(#2f6bff,#8eadff);border:1px solid light-dark(#c9d5f5,rgba(47,107,255,.45))}
