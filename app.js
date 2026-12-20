@@ -78,10 +78,10 @@ function register(){$('ws').innerHTML='';$('sub').innerHTML=`<button data-act="l
     const miss=[[!v('rName'),'your name'],[!/^[6-9]\d{9}$/.test(mob),'a valid 10-digit mobile number'],[!/^\S+@\S+\.\S+$/.test(v('rMail')),'a valid email'],[!v('rLoc'),'your location'],[!v('rStream'),'your stream'],[!v('rRole'),'the role'],[!f&&txt.length<80,'your CV'],[!$('rCon').checked,'your consent (tick the box)']].filter(x=>x[0]).map(x=>x[1]);
     if(miss.length){er.textContent='Please add '+miss.join(', ')+'.';er.hidden=false;return}
     if(f&&f.size>10*1048576){er.textContent='Your CV file is over 10 MB. Upload a smaller PDF or photo.';er.hidden=false;return}
+    const row={id:U.id,name:v('rName'),mobile:mob,email:v('rMail'),location:v('rLoc'),stream:v('rStream'),role:v('rRole'),college:v('rCol'),jd:v('rJd')};
     busy('Saving your details…');
-    try{const row={id:U.id,name:v('rName'),mobile:mob,email:v('rMail'),location:v('rLoc'),stream:v('rStream'),role:v('rRole'),college:v('rCol'),jd:v('rJd')};
-      const{error}=await sb.from('profiles').upsert(row);if(error)throw error;P=row;await readCv(f,txt)}
-    catch(x){register();$('rErr').textContent=x.message||'Could not save. Please try again.';$('rErr').hidden=false}}}
+    try{const{error}=await sb.from('profiles').upsert(row);if(error)throw error;P=row;await readCv(f,txt)}
+    catch(x){P={...(P||{}),...row};register();$('rErr').textContent=x.message||'Could not save. Please try again.';$('rErr').hidden=false}}}
 async function readCv(file,text){let path=null;
   if(file){const ext=(file.name.split('.').pop()||'pdf').toLowerCase().replace('jpeg','jpg');path=`${U.id}/cv-${Date.now()}.${ext}`;busy('Uploading your CV…');
     const{error}=await sb.storage.from('cvs').upload(path,file,{upsert:true,contentType:file.type||undefined});if(error)throw new Error('CV upload failed: '+error.message)}
@@ -390,8 +390,10 @@ const stageBlocks=r=>r.stages?[{h:'Round results'},...STAGES.filter(s=>r.stages[
 const ACT={
  go:b=>go(b.dataset.v,b.dataset.a),
  logout:async()=>{await sb.auth.signOut();location.reload()},
- login:async()=>{const e=$('lEmail').value.trim(),er=$('lErr');er.hidden=true;if(!/^\S+@\S+\.\S+$/.test(e)){er.textContent='Please enter a valid email.';er.hidden=false;return}
-   const{error}=await sb.auth.signInWithOtp({email:e,options:{emailRedirectTo:location.origin+location.pathname}});if(error){er.textContent=error.message;er.hidden=false;return}$('lMsg').innerHTML='<b>Check your email</b> and tap the login link. You can close this tab.'},
+ login:async b=>{if(b.disabled)return;const e=$('lEmail').value.trim(),er=$('lErr');er.hidden=true;if(!/^\S+@\S+\.\S+$/.test(e)){er.textContent='Please enter a valid email.';er.hidden=false;return}
+   b.disabled=true;const t=b.textContent;b.textContent='Sending…';
+   const{error}=await sb.auth.signInWithOtp({email:e,options:{emailRedirectTo:location.origin+location.pathname}});b.disabled=false;b.textContent=t;
+   if(error){er.textContent=/rate|seconds/i.test(error.message)?'Please wait a minute before asking for another link.':/database error/i.test(error.message)?'Your link may already be on its way. Check your email (and Spam) before trying again.':error.message;er.hidden=false;return}$('lMsg').innerHTML='<b>Check your email</b> (and Spam) and tap the login link. You can close this tab.'},
  cvAdd:b=>{cvCollect();const k=b.dataset.k;CV.data[k]=[...(CV.data[k]||[]),k==='experience'?{company:'',title:'',dates:'',location:'',current:false,points:[]}:{title:'',where:'',points:[]}];cvcheck()},
  cvDel:b=>{cvCollect();CV.data[b.dataset.k].splice(+b.dataset.v,1);cvcheck()},
  cvConfirm:async()=>{const d=cvCollect(),er=$('cvErr');er.hidden=true;
