@@ -54,16 +54,16 @@ const cvOk=()=>!!(CV&&CV.confirmed&&CV.data);
 /* ---------- shell & routing ---------- */
 function go(v,a){if(PREC){try{PREC.rec?.cancel();PREC.preview?.getTracks().forEach(t=>t.stop())}catch(e){}clearInterval(PREC.timer);PREC=null}view=v;arg=a??null;render();window.scrollTo(0,0)}
 const back=(v='home',t='Home')=>`<button class="back" data-act="go" data-v="${v}">\u2190 ${t}</button>`;
-function render(){if(VERIFY)return verifyView();if(!U)return loginView();
+function render(){queueMicrotask(helpMount);if(VERIFY)return verifyView();if(!U)return loginView();
   const officerOnly=COLS.length&&(!P||!P.name);if(officerOnly&&view!=='college')view='college';
   if(!officerOnly&&(!P||!P.name))return register();
   const admV=view.startsWith('a_'),colV=view==='college';
   $('ws').innerHTML=ADMIN||COLS.length?[officerOnly?'':`<a href="#" data-act="go" data-v="home" class="${admV||colV?'':'on'}">Student</a>`,COLS.length?`<a href="#" data-act="go" data-v="college" class="${colV?'on':''}">College</a>`:'',ADMIN?`<a href="#" data-act="go" data-v="a_students" class="${admV?'on':''}">Admin</a>`:''].join(''):'';
-  $('sub').innerHTML=colV?`<button data-act="logout">Log out</button>`:admV?[['a_students','Students'],['a_colleges','Colleges'],['a_expert','Expert interviews'],['a_pay','Payments'],['a_feedback','Feedback'],['a_settings','Settings']].map(([k,n])=>`<button data-act="go" data-v="${k}" class="${view===k||(k==='a_expert'&&view==='a_console')?'on':''}">${n}</button>`).join('')
+  $('sub').innerHTML=colV?`<button data-act="logout">Log out</button>`:admV?[['a_students','Students'],['a_colleges','Colleges'],['a_expert','Expert interviews'],['a_pay','Payments'],['a_support','Support'],['a_feedback','Feedback'],['a_settings','Settings']].map(([k,n])=>`<button data-act="go" data-v="${k}" class="${view===k||(k==='a_expert'&&view==='a_console')?'on':''}">${n}</button>`).join('')
    :[['home','Home'],['results','My results'],['profile','Profile']].map(([k,n])=>`<button data-act="go" data-v="${k}" class="${(k==='results'&&['results','report','expertfb','preport'].includes(view))||k===view?'on':''}">${n}</button>`).join('')+`<button data-act="logout">Log out</button>`;
   const V={home,cvcheck,cv:cvView,fix:fixView,apply:applyView,voice:()=>hub('voice'),video:()=>hub('video'),stage:stageView,report:reportView,expert:expertView,expertfb:expertFb,results,profile,
     gd:()=>phub('gd'),screen:()=>phub('screen'),nego:()=>phub('nego'),prun:pRun,preport:pReport,college:collegeView,
-    a_students:aStudents,a_colleges:aColleges,a_feedback:aFeedback,a_pay:aPay,a_expert:aExpert,a_console:aConsole,a_settings:aSettings};
+    a_students:aStudents,a_colleges:aColleges,a_feedback:aFeedback,a_support:aSupport,a_pay:aPay,a_expert:aExpert,a_console:aConsole,a_settings:aSettings};
   (V[view]||home)()}
 
 /* ---------- login & registration ---------- */
@@ -98,7 +98,7 @@ function register(){$('ws').innerHTML='';$('sub').innerHTML=`<button data-act="l
    <label for="rJd">Job description of the role <small>(paste it if you have it)</small></label><textarea id="rJd" style="min-height:80px">${esc(p.jd)}</textarea>
    <label for="rFile">Your CV <small>(PDF or a photo)</small></label><input id="rFile" type="file" accept=".pdf,image/*">
    <details><summary class="sm">No file? Paste your CV text instead</summary><textarea id="rCv" placeholder="Paste your CV text"></textarea></details>
-   <label class="check"><input type="checkbox" id="rCon"><span class="sm">I agree that CampusCrack uses AI to read my CV and my recorded answers to give feedback. Scores are practice estimates, not a guarantee of selection. My data stays private and I can ask for it to be deleted. If I enter a college code, my placement officer can see my scores (not my answers or recordings).</span></label>
+   <label class="check"><input type="checkbox" id="rCon"><span class="sm">I agree that CampusCrack uses AI to read my CV and my recorded answers to give feedback. Scores are practice estimates, not a guarantee of selection. I agree to the <a href="terms.html" target="_blank">Terms of use</a> and <a href="privacy.html" target="_blank">Privacy policy</a>. My data stays private and I can ask for it to be deleted. If I enter a college code, my placement officer can see my scores (not my answers or recordings).</span></label>
    <p class="err" id="rErr" hidden></p><div class="btns"><button>Register & check my CV (free)</button></div></form>`;
   $('fReg').onsubmit=async e=>{e.preventDefault();const er=$('rErr');er.hidden=true;const v=id=>$(id).value.trim(),mob=v('rMob').replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,''),f=$('rFile').files[0],txt=v('rCv');
     const miss=[[!v('rName'),'your name'],[!/^[6-9]\d{9}$/.test(mob),'a valid 10-digit mobile number'],[!/^\S+@\S+\.\S+$/.test(v('rMail')),'a valid email'],[!v('rLoc'),'your location'],[!v('rStream'),'your stream'],[!v('rRole'),'the role'],[!f&&txt.length<80,'your CV'],[!$('rCon').checked,'your consent (tick the box)']].filter(x=>x[0]).map(x=>x[1]);
@@ -435,7 +435,7 @@ function certPdf(iv){const d=new window.jspdf.jsPDF({unit:'pt',format:'a4',orien
   c('CampusCrack Ready',326,22,'bold',[200,120,0]);
   c(`Issued ${longDate(iv.finished_at)}   |   Certificate ID ${iv.id.slice(0,8).toUpperCase()}`,370,11,'normal',[90,96,110]);
   c(`Verify: ${verifyUrl(iv.id)}`,390,9.5,'normal',[10,92,255]);
-  d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(17,19,24);d.text('Ajay Kadam',W/2,H-104,{align:'center'});d.setFont('helvetica','normal');d.setFontSize(9.5);d.setTextColor(90,96,110);d.text('Talent Acquisition, CampusCrack AI',W/2,H-90,{align:'center'});
+  d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(17,19,24);d.text('CampusCrackAi',W/2,H-104,{align:'center'});d.setFont('helvetica','normal');d.setFontSize(9.5);d.setTextColor(90,96,110);d.text('Interview Readiness Team',W/2,H-90,{align:'center'});
   d.setFontSize(8);d.text("A practice assessment by CampusCrack AI. It is not an employer's hiring decision.",W/2,H-56,{align:'center'});d.save(`CampusCrack-Ready-${fn(P.name)}.pdf`)}
 let VERIFY=new URLSearchParams(location.search).get('verify');
 async function verifyView(){$('ws').innerHTML='';$('sub').innerHTML='';busy('Checking the certificate…');let r={ok:false};try{r=await api('verify',{id:VERIFY})}catch(e){}
@@ -626,6 +626,31 @@ function reasonsCard(r){if(!(r.reasons||[]).length)return'';
 function scriptCard(pr){const r=pr.report;if(!(r.script||[]).length)return'';
   return `<div class="card"><h2>A model negotiation</h2><p class="sm mute">How a well-prepared candidate could have answered each turn.</p>${pr.data.steps.map((s,i)=>`<span class="lbl">HR: ${esc(s.say)}</span><p>${esc(r.script[i]||'')}</p>`).join('')}</div>`}
 
+/* ---------- help chatbot ---------- */
+let HELP=(()=>{try{return JSON.parse(sessionStorage.getItem('cchelp')||'[]')}catch(e){return[]}})(),HELPOPEN=false,HELPESC=false,HELPBUSY=false;
+const helpSave=()=>{try{sessionStorage.setItem('cchelp',JSON.stringify(HELP.slice(-30)))}catch(e){}};
+const HELPQ=['How does the video round work?','My microphone is not working','Is the CV check free?','Payment done but service not unlocked'];
+function helpMount(){if(!U||VERIFY){$('helpBtn')?.remove();$('helpBox')?.remove();return}
+  if(!$('helpBtn')){const b=document.createElement('button');b.id='helpBtn';b.className='helpbtn';b.dataset.act='helpToggle';b.setAttribute('aria-label','Open CampusCrack Help');b.innerHTML='<span aria-hidden="true">?</span> Help';document.body.appendChild(b);
+    const d=document.createElement('div');d.id='helpBox';d.className='helpbox';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','CampusCrack Help');document.body.appendChild(d)}
+  helpRender()}
+function helpRender(){const d=$('helpBox');if(!d)return;d.hidden=!HELPOPEN;$('helpBtn').hidden=HELPOPEN;if(!HELPOPEN)return;const lastUser=[...HELP].reverse().find(m=>m.role==='user')?.text||'';
+  d.innerHTML=`<div class="hhead"><b>CampusCrack Help</b><button class="lk" data-act="helpToggle" aria-label="Close help">Close</button></div>
+  <div class="hmsgs" id="helpMsgs"><div class="hm bot">Hi${first()?' '+esc(first()):''}! Ask me about CampusCrack: services, prices, interview rounds, mic or camera problems, bookings.</div>
+  ${HELP.map(m=>`<div class="hm ${m.role==='bot'?'bot':'me'}">${esc(m.text)}</div>`).join('')}${HELPBUSY?'<div class="hm bot mute">Typing\u2026</div>':''}
+  ${!HELP.length?`<div class="hq">${HELPQ.map(q=>`<button class="gh" data-act="helpQ" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>`:''}
+  ${HELPESC?`<div class="hticket"><label for="helpTk" class="sm"><b>Send this to the CampusCrack team</b></label><textarea id="helpTk" style="min-height:70px">${esc(lastUser)}</textarea><button data-act="helpTicket">Send to the team</button><p class="sm mute">We reply to ${esc(P?.email||'your email')} within 1\u20132 working days.</p></div>`:''}</div>
+  <div class="hin"><input id="helpIn" placeholder="Type your question" aria-label="Your question" ${HELPBUSY?'disabled':''}><button data-act="helpSend" ${HELPBUSY?'disabled':''}>Send</button></div>`;
+  const m=$('helpMsgs');m.scrollTop=m.scrollHeight;const i=$('helpIn');i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();helpSend(i.value)}});if(!HELPBUSY)i.focus({preventScroll:true})}
+async function helpSend(t){t=String(t||'').trim();if(!t||HELPBUSY)return;HELP.push({role:'user',text:t.slice(0,800)});HELPESC=false;HELPBUSY=true;helpSave();helpRender();
+  try{const r=await api('help',{messages:HELP.slice(-10)});HELP.push({role:'bot',text:r.reply});HELPESC=!!r.escalate}catch(e){HELP.push({role:'bot',text:e.message||'Sorry, something went wrong. Please try again.'})}
+  HELPBUSY=false;helpSave();helpRender()}
+async function aSupport(){if(!ADM)await adminLoad();const T=(ADM.tickets||[]).slice().sort((a,b)=>(a.status==='open'?0:1)-(b.status==='open'?0:1)||String(b.created_at).localeCompare(String(a.created_at)));
+  app.innerHTML=`<h1>Support requests</h1><p class="mute">Problems the help chatbot handed to you. Reply to the student by email, then mark it resolved. For a technical failure, give a free credit from Admin \u2192 Students \u2192 Give free access.</p>
+  ${T.map(t=>`<div class="card ${t.status==='open'?'verdict wait':''}"><div class="titlebar"><div><b>${esc(t.name||'Student')}</b> <span class="sm mute">${esc(t.email)} \u00b7 ${fmt(t.created_at)}</span></div><span class="chip ${t.status==='open'?'wait':'okc'}">${t.status==='open'?'Open':'Resolved'}</span></div>
+   <p style="white-space:pre-wrap">${esc(t.message)}</p>${(t.transcript||[]).length?`<details><summary class="sm">Chat before this request</summary>${t.transcript.map(m=>`<p class="sm"><b>${m.role==='bot'?'Help':'Student'}:</b> ${esc(m.text)}</p>`).join('')}</details>`:''}
+   <div class="btns"><a class="btn gh" href="mailto:${esc(t.email)}?subject=${encodeURIComponent('Your CampusCrack support request')}">Reply by email</a><button class="${t.status==='open'?'':'gh'}" data-act="tkDone" data-v="${t.id}" data-a="${t.status==='open'?'':'reopen'}">${t.status==='open'?'Mark resolved':'Reopen'}</button></div></div>`).join('')||'<p class="mute">No support requests yet.</p>'}`}
+
 /* ---------- PDF ---------- */
 const clean=s=>String(s??'').replace(/[\u201C\u201D]/g,'"').replace(/[\u2018\u2019]/g,"'").replace(/[\u2013\u2014]/g,'-').replace(/\u20b9/g,'Rs ').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g,'');
 function pdf(title,sub,blocks,file){const d=new window.jspdf.jsPDF({unit:'pt',format:'a4'}),PW=d.internal.pageSize.getWidth(),H=d.internal.pageSize.getHeight(),M=48,W=PW-2*M;let y=M;
@@ -640,7 +665,7 @@ const stageBlocks=r=>r.stages?[{h:'Round results'},...STAGES.filter(s=>r.stages[
 /* ---------- actions ---------- */
 const ACT={
  go:b=>go(b.dataset.v,b.dataset.a),
- logout:async()=>{await sb.auth.signOut();location.reload()},
+ logout:async()=>{try{sessionStorage.removeItem('cchelp')}catch(e){}await sb.auth.signOut();location.reload()},
  login:async b=>{if(b.disabled)return;const e=$('lEmail').value.trim(),er=$('lErr');er.hidden=true;if(!/^\S+@\S+\.\S+$/.test(e)){er.textContent='Please enter a valid email.';er.hidden=false;return}
    b.disabled=true;const t=b.textContent;b.textContent='Sending…';
    const{error}=await sb.auth.signInWithOtp({email:e,options:{emailRedirectTo:location.origin+location.pathname}});b.disabled=false;b.textContent=t;
@@ -701,6 +726,11 @@ const ACT={
    busy('Preparing your round…');try{const r=await api('startPractice',body);PRS.push(r.practice);await load();go('prun',{id:r.practice.id})}catch(x){go(k);const e=$('prErr');if(e){e.textContent=x.message;e.hidden=false}else toast(x.message)}},
  pListen:()=>{const pr=PRS.find(x=>x.id===arg.id);speak(pr.data.steps[arg.si].say)},
  ngSc:()=>{const c=document.querySelector('input[name=ngSc]:checked')?.value==='counter';$('ngOther').hidden=!c},
+ helpToggle:()=>{HELPOPEN=!HELPOPEN;helpRender();if(!HELPOPEN)$('helpBtn')?.focus()},
+ helpQ:b=>helpSend(b.dataset.v),helpSend:()=>helpSend($('helpIn')?.value),
+ helpTicket:async b=>{const msg=$('helpTk').value.trim();if(msg.length<5){toast('Describe the problem in a few words.');return}b.disabled=true;
+   try{await api('helpTicket',{message:msg,transcript:HELP});HELP.push({role:'bot',text:'Sent to the CampusCrack team. We will reply to your email within 1\u20132 working days.'});HELPESC=false}catch(e){HELP.push({role:'bot',text:e.message});b.disabled=false}helpSave();helpRender()},
+ tkDone:async b=>{await api('adminTicketDone',{id:b.dataset.v,reopen:b.dataset.a==='reopen'});ADM=null;render()},
  pThink:()=>pThink(),pRec:()=>pRec(),
  pGo:b=>{if(PREC){try{PREC.rec?.cancel();PREC.preview?.getTracks().forEach(t=>t.stop())}catch(e){}clearInterval(PREC.timer);PREC=null}arg={...arg,si:+b.dataset.v,silent:false};pRun();window.scrollTo(0,0)},
  pSubmit:()=>pSubmit(),
