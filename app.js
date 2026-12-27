@@ -19,12 +19,12 @@ const STAGES=[{k:'basic',n:'Basic interview',d:'Decides your eligibility for the
 const TRAITS=[['attitude','Attitude'],['behaviour','Behaviour'],['confidence','Confidence'],['ethics','Ethics'],['culture','Cultural fit']];
 const SVC={cv:{n:'CV diagnosis & feedback',d:'Recruiter-style CV score, gaps and the questions you will surely face.'},
  fix:{n:'CV rewrite',d:'AI rewrites your CV to fix every gap from your diagnosis. Ready to download.'},
- voice:{n:'AI voice interview',d:'Basic, Detailed and HR rounds. Speak your answers; AI reviews them instantly.'},
- video:{n:'AI video interview',d:'Basic, Detailed and HR rounds. Record each answer on your phone camera; AI reviews answers and body language.'},
+ voice:{n:'Voice interview',d:'Basic, Detailed and HR rounds. Speak your answers; AI reviews them instantly.'},
+ video:{n:'Video interview',d:'Basic, Detailed and HR rounds. Record each answer on your phone camera; AI reviews answers and body language.'},
  expert:{n:'Expert interview with HR',d:'Live Google Meet interview covering all three rounds, with personal feedback.'}};
 SVC.apply={n:'Job application and messages (free)',d:'Application email, cover letter, LinkedIn and WhatsApp messages, follow-ups and thank-you notes for any job.'};
 SVC.gd={n:'Group discussion practice',d:'Open a campus GD topic, respond to other participants by name and summarise.'};
-SVC.screen={n:'AI screening round',d:'Timed one-way video questions, like the AI screening many companies run before a human interview.'};
+SVC.screen={n:'Screening round',d:'Timed one-way video questions, like the AI screening many companies run before a human interview.'};
 SVC.nego={n:'Salary negotiation practice',d:'First offer or counter offer: learn to justify your number with logic HR accepts.'};
 const ORDER=['cv','fix','apply','voice','video','expert'],PRAC=['gd','screen','nego'],PAID=['fix','voice','video','expert','gd','screen','nego'];
 const COMPANIES=['TCS','Infosys','Wipro','Accenture','Cognizant','Capgemini','HCLTech','Tech Mahindra','Deloitte','IBM'];
@@ -144,22 +144,28 @@ function svcStatus(k){if(k==='apply')return APPS.length?`${APPS.length} drafted`
 const TICON={cv:['#14254a','#8aa4f0','<path d="M7 3h7l5 5v13H7z"/><path d="M10 13h6M10 17h4"/>'],fix:['#1a2246','#a3b3f5','<path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13 7l4 4"/>'],apply:['#2a1840','#c4a3f0','<path d="M4 5h16v11H8l-4 4z"/>'],
  voice:['#14254a','#8aa4f0','<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'],video:['#33240f','#e8a33d','<rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10l5-3v10l-5-3"/>'],expert:['#123a2a','#5fcf9c','<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M17 11l2 2 3-4"/>'],
  gd:['#2e1730','#e39bc4','<circle cx="7" cy="9" r="3"/><circle cx="17" cy="9" r="3"/><path d="M2 20a5 5 0 0 1 10 0M12 20a5 5 0 0 1 10 0"/>'],screen:['#14254a','#8aa4f0','<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],nego:['#2f2a12','#d9c160','<path d="M12 3v18M16 7H10a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H7"/>']};
-const TSHORT={cv:'Score, gaps and likely questions',fix:'Rewritten for one job',apply:'Email, LinkedIn, WhatsApp, follow-ups',voice:'3 AI rounds, instant feedback',video:'Camera, eye contact, confidence',expert:'Live with a real recruiter',gd:'Open, respond, summarise',screen:'Timed one-way video',nego:'First offer or counter offer'};
-const TNAME={cv:'CV check',fix:'CV rewrite',apply:'Job application',voice:'Voice interview',video:'Video interview',expert:'Expert interview',gd:'Group discussion',screen:'AI screening round',nego:'Salary negotiation'};
-function tile(k){const pr=price(k),st=svcStatus(k),paid=pr&&!ADMIN&&credits(k)>0,[bg,fg,ic]=TICON[k];
-  return `<button class="tile" data-act="go" data-v="${k}"><span class="ti" style="background:${bg}"><svg viewBox="0 0 24 24" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></span><span class="tt">${TNAME[k]}</span><span class="td">${TSHORT[k]}</span>${st?`<span class="tst">${esc(st)}</span>`:''}<span class="tp ${pr?(paid?'paid':''):'free'}">${paid?'Paid':pr?money(pr):'Free'}</span></button>`}
+TICON.after=['#123a2a','#5fcf9c','<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>'];
+let HOMEF='all';
+const HSTAGES=[['Interview-Ready AI Kit','Your CV, applications and every interview round, sorted',['cv','fix','apply','screen','voice','video','gd','expert']],['Offer-Ready AI Kit','Follow up like a pro and negotiate the offer you deserve',['nego','after']]];
+const TSELL={cv:'Know your CV score and exactly what recruiters will question.',fix:'An ATS-ready CV rewritten for the exact job you want.',apply:'Application email, cover letter and messages, written in seconds.',screen:'Practise the timed video screening companies use first.',voice:'Three real interview rounds with instant, detailed feedback.',video:'Feedback on your answers, eye contact and confidence on camera.',gd:'Learn to open, counter and summarise like a leader.',expert:'A live mock interview and personal feedback from an HR recruiter.',nego:'Negotiate a first offer or a counter offer with confidence.',after:'Follow-up email, LinkedIn and WhatsApp messages after your interview.'};
+const TBADGE={voice:'Most popular',expert:'Live with HR',cv:'Start here'};
+const TUNIT={fix:'per CV',voice:'per interview',video:'per interview',screen:'per round',gd:'per round',nego:'per round',expert:'per session'};
+const TSHORT={after:'Thank-you note, result follow-up, WhatsApp',cv:'Score, gaps and likely questions',fix:'Rewritten for one job',apply:'Email, LinkedIn, WhatsApp, follow-ups',voice:'3 AI rounds, instant feedback',video:'Camera, eye contact, confidence',expert:'Live with a real recruiter',gd:'Open, respond, summarise',screen:'Timed one-way video',nego:'First offer or counter offer'};
+const TNAME={after:'Follow-up messages',cv:'CV check',fix:'CV rewrite',apply:'Job application',voice:'Voice interview',video:'Video interview',expert:'Expert interview',gd:'Group discussion',screen:'Screening round',nego:'Salary negotiation'};
+const TBG='#16213d',TFG='#9fb2ea';
+function tile(k){const pr=k==='after'?0:price(k),st=k==='after'?(APPS.filter(a=>a.data?.after).length?`${APPS.filter(a=>a.data?.after).length} sent`:''):svcStatus(k),paid=pr&&!ADMIN&&credits(k)>0,[,,ic]=TICON[k],bd=TBADGE[k];
+  return `<button class="tile" data-act="go" data-v="${k==='after'?'apply':k}"${k==='after'?' data-a="after"':''}><span class="trow"><span class="ti" style="background:${TBG}"><svg viewBox="0 0 24 24" fill="none" stroke="${TFG}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></span>${bd?`<span class="tb ${k==='voice'?'hot':''}">${bd}</span>`:''}</span><span class="tt">${TNAME[k]}</span><span class="td">${TSELL[k]}</span>${st?`<span class="tst">${esc(st)}</span>`:''}<span class="tfoot"><span class="tpr">${paid?'<b>Paid</b><small>ready to use</small>':pr?`<b>${money(pr)}</b><small>${TUNIT[k]||''}</small>`:'<b class="fr">Free</b>'}</span><span class="tgo">${paid||!pr?'Start':'Get started'} \u2192</span></span></button>`}
 function home(){const done=IVS.filter(x=>x.status==='done'),lastIv=done[done.length-1],last=lastIv?.report;const weak=last?DIMS.slice().sort((a,b)=>(last.dimensions?.[a.k]?.score||0)-(last.dimensions?.[b.k]?.score||0))[0]:null;
   const nx=!cvOk()?['cvcheck','Confirm your CV details']:!CV.review?['cv','See your free CV report']:!done.length?['voice','Take your first AI interview']:last.overall<70?['voice',`Practise again to lift ${weak.n.toLowerCase()}`]:['expert','Book a live interview with an HR expert'];
   const ready=XB.filter(x=>x.status==='done'),cvs=CV?.review?.resume_score,ivs=last?.overall,parts=[cvs,ivs].filter(v=>v!=null),score=parts.length?Math.round(parts.reduce((a,b)=>a+b,0)/parts.length):0;
   const plan=lastIv?.report?.plan||[],ticks=lastIv?ls.get('plan:'+lastIv.id)||{}:{},planDone=plan.filter(p=>ticks[p.day]).length;
-  const tags=[cvs>=80?'\ud83c\udfc5 CV pro':'',done.some(certOk)?'\ud83c\udf93 CampusCrack Ready':'',plan.length?`\ud83d\udcc5 Day ${Math.min(planDone+1,7)} of 7`:'',PRS.some(x=>x.status==='done')?'\ud83c\udfaf Practice done':''].filter(Boolean);
-  app.innerHTML=`<section class="hhero"><div class="htop"><span class="sm mute">${esc(P.role)} \u00b7 ${esc(P.location)}</span>${planDone?`<span class="pill">\ud83d\udd25 ${planDone}-day streak</span>`:''}</div>
-  <h1>Hey ${esc(first())},<br>let's get you <span>hired.</span></h1>
-  <div class="ready"><div class="ring" style="--v:${score}"><i>${parts.length?score:'\u2013'}</i></div><div><b class="rt">Interview readiness</b><div class="sm mute">CV ${cvs??'\u2013'} \u00b7 Interview ${ivs??'not taken'}${weak?` \u00b7 Work on ${esc(weak.n.toLowerCase())}`:''}</div>${tags.length?`<div class="tags">${tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div>`:`<div class="sm mute" style="margin-top:6px">Start with the free CV check to get your score.</div>`}</div></div></section>
+  const tags=[cvs>=80?'Strong CV':'',done.some(certOk)?'CampusCrack Ready certified':'',plan.length?`Improvement plan: day ${Math.min(planDone+1,7)} of 7`:'',PRS.some(x=>x.status==='done')?'Practice rounds completed':''].filter(Boolean);
+  app.innerHTML=`<section class="hhero"><div class="htop"><span class="sm mute">Placement preparation \u00b7 ${esc(P.role)}</span>${planDone?`<span class="pill">${planDone} of 7 plan days completed</span>`:''}</div>
+  <h1>Welcome back, ${esc(first())}</h1><p class="mute" style="margin:0">Track your readiness and prepare for each stage of the hiring process.</p>
+  <div class="ready"><div class="ring" style="--v:${score}"><i>${parts.length?score:'\u2013'}</i></div><div><b class="rt">Readiness score</b><div class="sm mute">CV ${cvs??'\u2013'} \u00b7 Interview ${ivs??'not taken'}${weak?` \u00b7 Work on ${esc(weak.n.toLowerCase())}`:''}</div>${tags.length?`<div class="tags">${tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div>`:`<div class="sm mute" style="margin-top:6px">Start with the free CV check to get your score.</div>`}</div></div></section>
   ${ready.length?`<div class="note ok"><b>Your expert feedback is ready.</b> <button class="lk" data-act="go" data-v="expertfb" data-a="${ready[ready.length-1].id}">View it</button></div>`:''}
-  <div class="next"><div><span class="sm" style="opacity:.85">Next up</span><b>${esc(nx[1])}</b></div><button class="gh" style="background:#0b0f1a;color:#fff;border-color:#0b0f1a" data-act="go" data-v="${nx[0]}">Start</button></div>
-  <h2 class="sec">Your toolkit</h2><div class="tiles">${ORDER.map(tile).join('')}</div>
-  <h2 class="sec">Practice zone</h2><p class="sm mute" style="margin-top:-6px">Extra rounds that campus drives use.</p><div class="tiles">${PRAC.map(tile).join('')}</div>`}
+  <div class="next"><div><span class="sm mute">Recommended next step</span><b>${esc(nx[1])}</b></div><button data-act="go" data-v="${nx[0]}">Continue</button></div>
+  ${HSTAGES.map(([h,d,ks],i)=>`<div class="stage"><div class="sh"><span class="sn">${i+1}</span><div><h2>${h}</h2><p class="sm mute">${d}</p></div></div><div class="tiles">${ks.map(tile).join('')}</div></div>`).join('')}`}
 function svcBtn(k,num){const pr=price(k),st=svcStatus(k),un=pr&&!ADMIN&&credits(k)>0;
   return `<button class="svc" data-act="go" data-v="${k}"><span class="num">${num}</span><span><span class="t">${SVC[k].n}</span><span class="d">${SVC[k].d}</span>${st?`<span class="st">${esc(st)}</span>`:''}</span><span class="price ${pr?'':'free'}">${un?'Paid':money(pr)}</span></button>`}
 
@@ -484,6 +490,7 @@ function applyView(){if(!cvOk())return go('cvcheck','review');const a=arg?APPS.f
     ${afterBlock(a)}
     ${(d.tips||[]).length?`<div class="card"><h2>Before you send</h2><ul>${d.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`:''}
     <div class="card upsell"><div style="flex:1 1 240px"><h2>Got the interview call?</h2><p class="sm">Practise in the company's interview style, round by round.</p></div><button data-act="go" data-v="voice">AI voice interview</button></div>${fbWidget('apply',a.id)}`;return}
+  if(arg==='after')setTimeout(()=>{const e=$('afCo');if(e){e.closest('.card').scrollIntoView({behavior:'smooth',block:'start'});e.focus({preventScroll:true})}},60);
   app.innerHTML=`${back()}<h1>Job application <span class="chip okc">Free</span></h1><p class="mute">${SVC.apply.d} Written from your confirmed CV, so every line is true.</p>
   <div class="card"><h2>Which job are you applying for?</h2><div class="g2"><div><label for="aCo">Company name</label><input id="aCo" placeholder="e.g. Infosys"></div><div><label for="aRole">Role</label><input id="aRole" value="${esc(P.role)}"></div><div><label for="aMgr">Hiring manager's name <small>(optional)</small></label><input id="aMgr" placeholder="e.g. Ms. Priya Shah"></div></div>
   <label for="aJd">Job description <small>(paste the full JD)</small></label><textarea id="aJd" style="min-height:140px">${esc(P.jd)}</textarea>
@@ -740,6 +747,7 @@ const ACT={
  helpTicket:async b=>{const msg=$('helpTk').value.trim();if(msg.length<5){toast('Describe the problem in a few words.');return}b.disabled=true;
    try{await api('helpTicket',{message:msg,transcript:HELP});HELP.push({role:'bot',text:'Sent to the CampusCrack team. We will reply to your email within 1\u20132 working days.'});HELPESC=false}catch(e){HELP.push({role:'bot',text:e.message});b.disabled=false}helpSave();helpRender()},
  tkDone:async b=>{await api('adminTicketDone',{id:b.dataset.v,reopen:b.dataset.a==='reopen'});ADM=null;render()},
+ homeF:b=>{HOMEF=b.dataset.v;home()},
  pThink:()=>pThink(),pRec:()=>pRec(),
  pGo:b=>{if(PREC){try{PREC.rec?.cancel();PREC.preview?.getTracks().forEach(t=>t.stop())}catch(e){}clearInterval(PREC.timer);PREC=null}arg={...arg,si:+b.dataset.v,silent:false};pRun();window.scrollTo(0,0)},
  pSubmit:()=>pSubmit(),
