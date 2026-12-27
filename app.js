@@ -22,21 +22,29 @@ const SVC={cv:{n:'CV diagnosis & feedback',d:'Recruiter-style CV score, gaps and
  voice:{n:'AI voice interview',d:'Basic, Detailed and HR rounds. Speak your answers; AI reviews them instantly.'},
  video:{n:'AI video interview',d:'Basic, Detailed and HR rounds. Record each answer on your phone camera; AI reviews answers and body language.'},
  expert:{n:'Expert interview with HR',d:'Live Google Meet interview covering all three rounds, with personal feedback.'}};
-const ORDER=['cv','fix','voice','video','expert'];
+SVC.apply={n:'Job application and messages (free)',d:'Application email, cover letter, LinkedIn and WhatsApp messages, follow-ups and thank-you notes for any job.'};
+SVC.gd={n:'Group discussion practice',d:'Open a campus GD topic, respond to other participants by name and summarise.'};
+SVC.screen={n:'AI screening round',d:'Timed one-way video questions, like the AI screening many companies run before a human interview.'};
+SVC.nego={n:'Offer negotiation practice',d:'Role-play a campus job offer with an AI HR manager and learn to negotiate politely.'};
+const ORDER=['cv','fix','apply','voice','video','expert'],PRAC=['gd','screen','nego'],PAID=['fix','voice','video','expert','gd','screen','nego'];
+const COMPANIES=['TCS','Infosys','Wipro','Accenture','Cognizant','Capgemini','HCLTech','Tech Mahindra','Deloitte','IBM'];
+const SITE=location.origin+location.pathname;
 const ROLES=['Software Engineer / Developer','Data Analyst','HR Executive','QA / Test Engineer','Business Analyst','Sales / Marketing Executive','Finance / Accounts Executive'];
 
 /* ---------- state ---------- */
+let PRS=[],APPS=[],FBK=[],COLS=[],PREC=null;
 let U=null,ADMIN=false,P=null,CV=null,SET={prices:{fix:99,voice:299,video:499,expert:999},booking_link:''},BUY=[],IVS=[],XB=[],view='home',arg=null,ADM=null,cvImgFile=null;
 async function api(action,body={}){const{data,error}=await sb.functions.invoke('api',{body:{action,...body}});
   if(error){let m='Something went wrong. Please try again.';try{const j=await error.context.json();if(j?.error)m=j.error}catch(e){}throw new Error(m)}
   if(data?.error)throw new Error(data.error);return data}
 async function load(){const uid=U.id;
-  const[p,c,s,b,i,x]=await Promise.all([sb.from('profiles').select('*').eq('id',uid).maybeSingle(),sb.from('cvs').select('*').eq('user_id',uid).maybeSingle(),sb.from('settings').select('*').eq('id',1).maybeSingle(),
-    sb.from('purchases').select('*').order('created_at'),sb.from('interviews').select('*').neq('status','cancelled').order('created_at'),sb.from('expert_bookings').select('*').order('created_at')]);
-  P=p.data;CV=c.data;if(s.data)SET=s.data;BUY=b.data||[];IVS=i.data||[];XB=x.data||[]}
+  const[p,c,s,b,i,x,pr,ap,fb]=await Promise.all([sb.from('profiles').select('*').eq('id',uid).maybeSingle(),sb.from('cvs').select('*').eq('user_id',uid).maybeSingle(),sb.from('settings').select('*').eq('id',1).maybeSingle(),
+    sb.from('purchases').select('*').order('created_at'),sb.from('interviews').select('*').neq('status','cancelled').order('created_at'),sb.from('expert_bookings').select('*').order('created_at'),
+    sb.from('practices').select('*').order('created_at'),sb.from('applications').select('*').order('created_at',{ascending:false}),sb.from('feedback').select('about,item_id')]);
+  P=p.data;CV=c.data;if(s.data)SET=s.data;BUY=b.data||[];IVS=i.data||[];XB=x.data||[];PRS=pr.data||[];APPS=ap.data||[];FBK=fb.data||[]}
 const IDKMAX=()=>+(SET.rules?.idkMax??1);
 const VRULE=()=>({strict:true,maxAgeMin:15,minSecs:20,maxSecs:180,faceMin:80,oneFace:true,eyeMin:50,maxMB:60,...(SET.rules?.video||{})});
-const price=k=>k==='cv'?0:+(SET.prices?.[k]??0);
+const price=k=>k==='cv'||k==='apply'?0:+(SET.prices?.[k]??0);
 const credits=k=>BUY.filter(x=>x.service===k&&!x.used_for).length;
 const access=k=>price(k)===0||ADMIN||credits(k)>0;
 const activeIv=k=>IVS.find(x=>x.kind===k&&x.status==='active');
@@ -44,15 +52,18 @@ const first=()=>(P?.name||'').split(' ')[0];
 const cvOk=()=>!!(CV&&CV.confirmed&&CV.data);
 
 /* ---------- shell & routing ---------- */
-function go(v,a){view=v;arg=a??null;render();window.scrollTo(0,0)}
+function go(v,a){if(PREC){try{PREC.rec?.cancel();PREC.preview?.getTracks().forEach(t=>t.stop())}catch(e){}clearInterval(PREC.timer);PREC=null}view=v;arg=a??null;render();window.scrollTo(0,0)}
 const back=(v='home',t='Home')=>`<button class="back" data-act="go" data-v="${v}">\u2190 ${t}</button>`;
-function render(){if(!U)return loginView();if(!P||!P.name)return register();
-  const admV=view.startsWith('a_');
-  $('ws').innerHTML=ADMIN?`<a href="#" data-act="go" data-v="home" class="${admV?'':'on'}">Student</a><a href="#" data-act="go" data-v="a_students" class="${admV?'on':''}">Admin</a>`:'';
-  $('sub').innerHTML=admV?[['a_students','Students'],['a_expert','Expert interviews'],['a_pay','Payments'],['a_settings','Settings']].map(([k,n])=>`<button data-act="go" data-v="${k}" class="${view===k||(k==='a_expert'&&view==='a_console')?'on':''}">${n}</button>`).join('')
-   :[['home','Home'],['results','My results'],['profile','Profile']].map(([k,n])=>`<button data-act="go" data-v="${k}" class="${(k==='results'&&['results','report','expertfb'].includes(view))||k===view?'on':''}">${n}</button>`).join('')+`<button data-act="logout">Log out</button>`;
-  const V={home,cvcheck,cv:cvView,fix:fixView,voice:()=>hub('voice'),video:()=>hub('video'),stage:stageView,report:reportView,expert:expertView,expertfb:expertFb,results,profile,
-    a_students:aStudents,a_pay:aPay,a_expert:aExpert,a_console:aConsole,a_settings:aSettings};
+function render(){if(VERIFY)return verifyView();if(!U)return loginView();
+  const officerOnly=COLS.length&&(!P||!P.name);if(officerOnly&&view!=='college')view='college';
+  if(!officerOnly&&(!P||!P.name))return register();
+  const admV=view.startsWith('a_'),colV=view==='college';
+  $('ws').innerHTML=ADMIN||COLS.length?[officerOnly?'':`<a href="#" data-act="go" data-v="home" class="${admV||colV?'':'on'}">Student</a>`,COLS.length?`<a href="#" data-act="go" data-v="college" class="${colV?'on':''}">College</a>`:'',ADMIN?`<a href="#" data-act="go" data-v="a_students" class="${admV?'on':''}">Admin</a>`:''].join(''):'';
+  $('sub').innerHTML=colV?`<button data-act="logout">Log out</button>`:admV?[['a_students','Students'],['a_colleges','Colleges'],['a_expert','Expert interviews'],['a_pay','Payments'],['a_feedback','Feedback'],['a_settings','Settings']].map(([k,n])=>`<button data-act="go" data-v="${k}" class="${view===k||(k==='a_expert'&&view==='a_console')?'on':''}">${n}</button>`).join('')
+   :[['home','Home'],['results','My results'],['profile','Profile']].map(([k,n])=>`<button data-act="go" data-v="${k}" class="${(k==='results'&&['results','report','expertfb','preport'].includes(view))||k===view?'on':''}">${n}</button>`).join('')+`<button data-act="logout">Log out</button>`;
+  const V={home,cvcheck,cv:cvView,fix:fixView,apply:applyView,voice:()=>hub('voice'),video:()=>hub('video'),stage:stageView,report:reportView,expert:expertView,expertfb:expertFb,results,profile,
+    gd:()=>phub('gd'),screen:()=>phub('screen'),nego:()=>phub('nego'),prun:pRun,preport:pReport,college:collegeView,
+    a_students:aStudents,a_colleges:aColleges,a_feedback:aFeedback,a_pay:aPay,a_expert:aExpert,a_console:aConsole,a_settings:aSettings};
   (V[view]||home)()}
 
 /* ---------- login & registration ---------- */
@@ -81,24 +92,26 @@ function register(){$('ws').innerHTML='';$('sub').innerHTML=`<button data-act="l
    <div><label for="rLoc">Location</label><input id="rLoc" placeholder="City, State" value="${esc(p.location)}"></div>
    <div><label for="rStream">Stream</label><input id="rStream" placeholder="e.g. B.Tech CSE, MBA HR, B.Com" value="${esc(p.stream)}"></div>
    <div><label for="rRole">Role you are applying for</label><input id="rRole" list="roles" value="${esc(p.role)}" placeholder="Pick or type"><datalist id="roles">${ROLES.map(r=>`<option value="${esc(r)}">`).join('')}</datalist></div>
-   <div><label for="rCol">College <small>(optional)</small></label><input id="rCol" value="${esc(p.college)}"></div></div>
+   <div><label for="rCol">College <small>(optional)</small></label><input id="rCol" value="${esc(p.college)}"></div>
+   <div><label for="rCode">College code <small>(if your placement cell gave you one)</small></label><input id="rCode" value="${esc(p.college_code||ls.get('college')||'')}" autocapitalize="characters"></div>
+   <div><label for="rLang">Feedback language</label><select id="rLang">${['English','Hinglish'].map(l=>`<option ${((p.lang||'English')===l)?'selected':''}>${l}</option>`).join('')}</select></div></div>
    <label for="rJd">Job description of the role <small>(paste it if you have it)</small></label><textarea id="rJd" style="min-height:80px">${esc(p.jd)}</textarea>
    <label for="rFile">Your CV <small>(PDF or a photo)</small></label><input id="rFile" type="file" accept=".pdf,image/*">
    <details><summary class="sm">No file? Paste your CV text instead</summary><textarea id="rCv" placeholder="Paste your CV text"></textarea></details>
-   <label class="check"><input type="checkbox" id="rCon"><span class="sm">I agree that CampusCrack uses AI to read my CV and my recorded answers to give feedback. Scores are practice estimates, not a guarantee of selection. My data stays private and I can ask for it to be deleted.</span></label>
+   <label class="check"><input type="checkbox" id="rCon"><span class="sm">I agree that CampusCrack uses AI to read my CV and my recorded answers to give feedback. Scores are practice estimates, not a guarantee of selection. My data stays private and I can ask for it to be deleted. If I enter a college code, my placement officer can see my scores (not my answers or recordings).</span></label>
    <p class="err" id="rErr" hidden></p><div class="btns"><button>Register & check my CV (free)</button></div></form>`;
   $('fReg').onsubmit=async e=>{e.preventDefault();const er=$('rErr');er.hidden=true;const v=id=>$(id).value.trim(),mob=v('rMob').replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,''),f=$('rFile').files[0],txt=v('rCv');
     const miss=[[!v('rName'),'your name'],[!/^[6-9]\d{9}$/.test(mob),'a valid 10-digit mobile number'],[!/^\S+@\S+\.\S+$/.test(v('rMail')),'a valid email'],[!v('rLoc'),'your location'],[!v('rStream'),'your stream'],[!v('rRole'),'the role'],[!f&&txt.length<80,'your CV'],[!$('rCon').checked,'your consent (tick the box)']].filter(x=>x[0]).map(x=>x[1]);
     if(miss.length){er.textContent='Please add '+miss.join(', ')+'.';er.hidden=false;return}
     if(f&&f.size>10*1048576){er.textContent='Your CV file is over 10 MB. Upload a smaller PDF or photo.';er.hidden=false;return}
-    const row={id:U.id,name:v('rName'),mobile:mob,email:v('rMail'),location:v('rLoc'),stream:v('rStream'),role:v('rRole'),college:v('rCol'),jd:v('rJd')};
+    const row={id:U.id,name:v('rName'),mobile:mob,email:v('rMail'),location:v('rLoc'),stream:v('rStream'),role:v('rRole'),college:v('rCol'),jd:v('rJd'),college_code:v('rCode').toUpperCase()||null,lang:$('rLang').value,src:P?.src||ls.get('src')||'direct'};
     busy('Saving your details…');
     try{const{error}=await sb.from('profiles').upsert(row);if(error)throw error;P=row;await readCv(f,txt)}
     catch(x){P={...(P||{}),...row};register();$('rErr').textContent=x.message||'Could not save. Please try again.';$('rErr').hidden=false}}}
 async function readCv(file,text){let path=null;
-  if(file){const ext=(file.name.split('.').pop()||'pdf').toLowerCase().replace('jpeg','jpg');path=`${U.id}/cv-${Date.now()}.${ext}`;busy('Uploading your CV…');
+  if(file){ls.set('cvfile',file.name);const ext=(file.name.split('.').pop()||'pdf').toLowerCase().replace('jpeg','jpg');path=`${U.id}/cv-${Date.now()}.${ext}`;busy('Uploading your CV…');
     const{error}=await sb.storage.from('cvs').upload(path,file,{upsert:true,contentType:file.type||undefined});if(error)throw new Error('CV upload failed: '+error.message)}
-  busy('Reading your CV carefully… this takes about 20 seconds.');const r=await api('parseCv',{path,text});CV={...(CV||{}),data:r.data,confirmed:false};go('cvcheck','review')}
+  busy('Reading your CV carefully… this takes about 20 seconds.');const r=await api('parseCv',{path,text,fileName:file?.name||null});CV={...(CV||{}),data:r.data,confirmed:false};go('cvcheck','review')}
 
 /* ---------- CV check (student confirms what AI read) ---------- */
 function cvcheck(){const d=CV?.data;if(!d)return go('profile');
@@ -125,7 +138,7 @@ function cvCollect(){const d=CV.data;
 
 /* ---------- home ---------- */
 const stat=(l,v)=>`<div class="stat"><span>${l}</span><b>${esc(v)}</b></div>`;
-function svcStatus(k){if(k==='cv')return CV?.review?`Done \u00b7 ${CV.review.resume_score}/100`:'';if(k==='fix')return CV?.rewrite?'Rewritten CV ready':'';
+function svcStatus(k){if(k==='apply')return APPS.length?`${APPS.length} drafted`:'';if(PRAC.includes(k)){const n=PRS.filter(x=>x.kind===k&&x.status==='done').length,a=PRS.find(x=>x.kind===k&&x.status==='active');return a?'In progress':n?`${n} result${n>1?'s':''}`:''}if(k==='cv')return CV?.review?`Done \u00b7 ${CV.review.resume_score}/100`:'';if(k==='fix')return CV?.rewrite?'Rewritten CV ready':'';
   if(k==='voice'||k==='video'){const a=activeIv(k);if(a){const n=STAGES.filter(s=>a.stages?.[s.k]?.done).length;return `In progress \u00b7 stage ${n+1} of 3`}const n=IVS.filter(x=>x.kind===k&&x.status==='done').length;return n?`${n} report${n>1?'s':''} ready`:''}
   const w=XB.filter(x=>x.status!=='done').length,r=XB.filter(x=>x.status==='done').length;return w?'Booked \u00b7 awaiting interview':r?'Feedback ready':''}
 function home(){const done=IVS.filter(x=>x.status==='done'),last=done[done.length-1]?.report;const weak=last?DIMS.slice().sort((a,b)=>(last.dimensions?.[a.k]?.score||0)-(last.dimensions?.[b.k]?.score||0))[0]:null;
@@ -135,11 +148,14 @@ function home(){const done=IVS.filter(x=>x.status==='done'),last=done[done.lengt
   <div class="stats">${stat('CV score',CV?.review?CV.review.resume_score+'/100':'Not checked')}${stat('Last interview',last?last.overall+'/100':'Not taken')}${stat('Work on next',weak?weak.n:'After your first interview')}</div></section>
   ${ready.length?`<div class="note ok"><b>Your expert feedback is ready.</b> <button class="lk" data-act="go" data-v="expertfb" data-a="${ready[ready.length-1].id}">View it</button></div>`:''}
   <div class="next"><div><span class="sm mute">Your next step</span><b>${esc(nx[1])}</b></div><button data-act="go" data-v="${nx[0]}">Start</button></div>
-  <h2 class="sec">Choose what you need</h2><div class="svcs">${ORDER.map((k,i)=>{const pr=price(k),st=svcStatus(k),un=pr&&!ADMIN&&credits(k)>0;
-   return `<button class="svc" data-act="go" data-v="${k}"><span class="num">${i+1}</span><span><span class="t">${SVC[k].n}</span><span class="d">${SVC[k].d}</span>${st?`<span class="st">${esc(st)}</span>`:''}</span><span class="price ${pr?'':'free'}">${un?'Paid':money(pr)}</span></button>`}).join('')}</div>`}
+  <h2 class="sec">Choose what you need</h2><div class="svcs">${ORDER.map((k,i)=>{
+   return svcBtn(k,i+1)}).join('')}</div>
+  <h2 class="sec">Practice zone</h2><p class="sm mute" style="margin-top:-6px">Extra rounds that campus drives use.</p><div class="svcs">${PRAC.map((k,i)=>svcBtn(k,String.fromCharCode(65+i))).join('')}</div>`}
+function svcBtn(k,num){const pr=price(k),st=svcStatus(k),un=pr&&!ADMIN&&credits(k)>0;
+  return `<button class="svc" data-act="go" data-v="${k}"><span class="num">${num}</span><span><span class="t">${SVC[k].n}</span><span class="d">${SVC[k].d}</span>${st?`<span class="st">${esc(st)}</span>`:''}</span><span class="price ${pr?'':'free'}">${un?'Paid':money(pr)}</span></button>`}
 
 /* ---------- payments ---------- */
-function payGate(k){return `<div class="card pay"><div class="payhead"><div><h2>Unlock ${SVC[k].n}</h2><p class="mute sm">One payment for one ${k==='fix'?'CV rewrite':k==='expert'?'live interview':'full interview (all three rounds)'}. UPI, cards and net banking.</p></div><div class="bigprice">${money(price(k))}</div></div><div class="btns"><button data-act="pay" data-v="${k}">Pay ${money(price(k))} securely</button></div><p class="err" id="payErr" hidden></p></div>`}
+function payGate(k){return `<div class="card pay"><div class="payhead"><div><h2>Unlock ${SVC[k].n}</h2><p class="mute sm">One payment for one ${k==='fix'?'CV rewrite':k==='expert'?'live interview':PRAC.includes(k)?'practice round':'full interview (all three rounds)'}. UPI, cards and net banking.</p></div><div class="bigprice">${money(price(k))}</div></div><div class="btns"><button data-act="pay" data-v="${k}">Pay ${money(price(k))} securely</button></div><p class="err" id="payErr" hidden></p></div>`}
 async function pay(k){const er=$('payErr');if(er)er.hidden=true;
   try{const o=await api('createOrder',{service:k});
     new Razorpay({key:o.key_id,amount:o.amount,currency:'INR',name:'CampusCrack AI',description:SVC[k].n,order_id:o.order_id,prefill:{name:P.name,email:P.email,contact:P.mobile},theme:{color:'#0a5cff'},
@@ -149,12 +165,14 @@ async function pay(k){const er=$('payErr');if(er)er.hidden=true;
 /* ---------- 1. CV report & 2. rewrite ---------- */
 function cvView(){if(!cvOk())return go('cvcheck','review');const r=CV.review;
   if(!r){app.innerHTML=`${back()}<h1>CV diagnosis</h1><div class="card"><p>Your CV details are confirmed. Get your free report now.</p><p class="err" id="cErr" hidden></p><button data-act="review">Check my CV (free)</button></div>`;return}
-  app.innerHTML=`${back()}<div class="titlebar"><h1>Your CV report</h1><div class="btns"><button class="gh" data-act="go" data-v="cvcheck">Check CV details</button><button class="gh" data-act="pdfCv">Download PDF</button></div></div>
+  app.innerHTML=`${back()}<div class="titlebar"><h1>Your CV report</h1><div class="btns"><button class="gh" data-act="go" data-v="cvcheck">Check CV details</button><button class="gh" data-act="pdfCv">Download PDF</button><button class="gh" data-act="shareCv">Share my score</button></div></div>
   <div class="card score"><div class="big">${r.resume_score}<small>/100</small></div><div style="flex:1 1 260px"><span class="chip okc">Free</span> <span class="chip">${esc(P.role)}</span><p>${esc(r.fit_summary)}</p></div></div>
   <div class="card"><h2>Skills this role needs</h2>${(r.role_skills||[]).map(s=>`<div class="skill"><span class="tag ${['strong','partial','missing'].includes(s.status)?s.status:'partial'}">${esc(s.skill)}</span><span class="sm">${esc(s.note)}</span></div>`).join('')}</div>
   <div class="card"><h2>Fix these before your interview</h2><ul>${(r.missing_info||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
   <div class="card upsell"><div style="flex:1 1 240px"><h2>Want us to fix your CV for you?</h2><p class="sm">AI rewrites your CV using this report, ready to download.</p></div><button data-act="go" data-v="fix">CV rewrite \u00b7 ${money(price('fix'))}</button></div>
-  <div class="card"><h2>Questions a recruiter will surely ask</h2><ul>${(r.likely_questions||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="btns"><button class="gh" data-act="go" data-v="voice">Practise in an AI interview</button></div></div>`}
+  <div class="card"><h2>Questions a recruiter will surely ask</h2><ul>${(r.likely_questions||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="btns"><button class="gh" data-act="go" data-v="voice">Practise in an AI interview</button></div></div>
+  ${cvNameCard()}
+  <div class="card upsell"><div style="flex:1 1 240px"><h2>Applying somewhere?</h2><p class="sm">Get a free application email, cover letter, LinkedIn and WhatsApp messages written for that exact job.</p></div><button class="gh" data-act="go" data-v="apply">Draft my application (free)</button></div>${fbWidget('cv','cv')}`}
 const hl=s=>esc(s).replace(/\[([^\]]{1,90})\]/g,'<mark>[$1]</mark>');
 function fixView(){const f=CV?.rewrite;if(!CV?.review)return go('cv');
   if(f&&arg!=='new'){app.innerHTML=`${back()}<div class="titlebar"><h1>Your rewritten CV</h1><div class="btns"><button data-act="pdfFix">Download PDF</button><button class="gh" data-act="go" data-v="fix" data-a="new">Rewrite for another job</button></div></div>${f.target?`<p class="mute">For <b>${esc(f.target.role)}</b> at <b>${esc(f.target.company)}</b></p>`:''}
@@ -182,7 +200,8 @@ function hub(k){const iv=activeIv(k),last=IVS.filter(x=>x.kind===k&&x.status==='
   <div class="card"><h2>How it works</h2><ol class="flow">${how.map(x=>`<li><span>${x}</span></li>`).join('')}</ol><p class="sm mute">${k==='video'?'Use your phone. Find a quiet place with light on your face.':'Use Chrome or Safari and allow the microphone when asked. Find a quiet place.'}</p></div>
   ${iv?`<div class="btns"><button class="lk" data-act="ivCancel" data-v="${iv.id}">Cancel this interview</button></div>`
    :access(k)?(!cvOk()?`<div class="card"><p>First confirm your CV details, so every question is accurate.</p><button data-act="go" data-v="cvcheck">Check my CV details</button></div>`
-   :`<div class="card"><h2>Ready to begin?</h2><label for="pJd">Job description <small>(change it if this interview is for another company)</small></label><textarea id="pJd" style="min-height:80px">${esc(P.jd)}</textarea><p class="err" id="pErr" hidden></p><div class="btns"><button data-act="startIv" data-v="${k}">Start round 1: Basic interview</button></div></div>`):payGate(k)}
+   :`<div class="card"><h2>Ready to begin?</h2><label for="pCo">Interview style</label><select id="pCo"><option value="">General campus interview</option>${COMPANIES.map(c=>`<option>${c}</option>`).join('')}</select><p class="sm mute" style="margin:4px 0 0">Company styles follow the round patterns candidates commonly report. They are not the company's real questions.</p>
+   <label for="pJd">Job description <small>(change it if this interview is for another company)</small></label><textarea id="pJd" style="min-height:80px">${esc(P.jd)}</textarea><p class="err" id="pErr" hidden></p><div class="btns"><button data-act="startIv" data-v="${k}">Start round 1: Basic interview</button></div></div>`):payGate(k)}
   ${last?`<div class="card titlebar"><div><b>Your last full report</b><br><span class="sm mute">${last.report?.overall}/100 \u00b7 ${fmt(last.finished_at)}</span></div><button class="gh" data-act="go" data-v="report" data-a="${last.id}">Open report</button></div>`:''}`}
 // recordings kept per interview+stage: {qid:path}
 const recKey=(iv,si)=>`rec:${iv.id}:${si}`;
@@ -283,18 +302,22 @@ function checksHtml(st,qid){const p=(st.eval?.rules?.per||[]).find(x=>x.id===qid
 function bars(obj,list){return list.map(([k,n,c])=>{const v=Math.max(0,Math.min(100,Math.round(+obj?.[k]||0)));return `<div class="rb"><b>${n}</b><div class="t"><span style="width:${v}%;background:${c||'var(--blue)'}"></span></div><em>${v}</em></div>`}).join('')}
 function stageCards(stages){return stages?`<div class="card"><h2>Round results</h2>${STAGES.map((s,i)=>{const x=stages[s.k];return x?`<div class="stg done"><span class="n">${i+1}</span><div><b>${s.n}</b><span class="sm">${esc(x.summary)}</span></div><span class="chip ${/Not|Needs|Borderline/.test(x.verdict||'')?'wait':'okc'}">${x.score}/100 \u00b7 ${esc(x.verdict)}</span></div>`:''}).join('')}</div>`:''}
 function reportView(){const iv=IVS.find(x=>x.id===arg),r=iv?.report;if(!r)return go('results');
-  app.innerHTML=`${back('results','My results')}<div class="titlebar"><h1>Your full feedback report</h1><div class="btns"><button data-act="pdfReport" data-v="${iv.id}">Download feedback</button></div></div><p class="mute">${longDate(iv.finished_at)} \u00b7 ${iv.kind==='video'?'Video':'Voice'} interview \u00b7 ${esc(iv.role)}</p>
+  app.innerHTML=`${back('results','My results')}<div class="titlebar"><h1>Your full feedback report</h1><div class="btns"><button data-act="pdfReport" data-v="${iv.id}">Download feedback</button><button class="gh" data-act="shareIv" data-v="${iv.id}">Share my score</button></div></div><p class="mute">${longDate(iv.finished_at)} \u00b7 ${iv.kind==='video'?'Video':'Voice'} interview \u00b7 ${esc(iv.role)}${iv.company?` \u00b7 ${esc(iv.company)} style`:''}</p>
   <div class="card score"><div class="big">${r.overall}<small>/100</small></div><div style="flex:1 1 260px"><span class="chip">${esc(r.readiness)}</span><p>${esc(r.summary)}</p></div></div>
+  ${verdictCard(r.verdict)}${confidenceCard(iv)}${certCard(iv)}
   ${stageCards(r.stages)}
   ${r.rules_score!=null?`<div class="card"><h2>Delivery checks by round</h2><p class="sm mute">CampusCrack's own rules: answer length, pace, filler words, "I" vs "we", numbers${iv.kind==='video'?', eye contact':''}. AI review ${r.ai_overall}/100 \u00b7 Delivery ${r.rules_score}/100.</p><div class="scroll"><div class="scroll"><table class="wide"><thead><tr><th>Round</th>${dMetrics({},iv.kind==='video').map(([l])=>`<th>${l}</th>`).join('')}<th>Score</th></tr></thead><tbody>${STAGES.map(s=>{const ev=iv.stages[s.k]?.eval;return ev?.rules?`<tr><td>${s.n}</td>${dMetrics(ev.rules.summary,iv.kind==='video').map(([,v])=>`<td class="n">${esc(v)}</td>`).join('')}<td class="n"><b>${ev.rules_score}</b></td></tr>`:''}).join('')}</tbody></table></div></div></div>`:''}
   <div class="card"><h2>Skill scores with evidence</h2>${DIMS.map(d=>{const x=r.dimensions?.[d.k]||{};return bars({v:x.score},[['v',d.n,d.c]])+`<p class="ev">\u201c${esc(x.evidence)}\u201d \u2014 <b>Missing:</b> ${esc(x.missing)}</p>`}).join('')}</div>
   <div class="card"><h2>HR qualities</h2>${bars(r.traits,TRAITS)}</div>
   <div class="g2"><div class="card"><h2>Strengths</h2><ul>${(r.strengths||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div><div class="card"><h2>Gaps to fix</h2><ul>${(r.gaps||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>
+  ${planCard(iv)}
   <div class="card"><h2>Practice tasks for today</h2><ul class="ticks">${(r.tasks||[]).map(t=>`<li><b>${esc(t.title)}</b> \u2014 ${esc(t.detail)}</li>`).join('')}</ul>${r.retest?`<p class="sm"><b>Retest:</b> ${esc(r.retest.when)} \u2014 ${esc(r.retest.focus)}</p>`:''}<div class="btns"><button data-act="go" data-v="${iv.kind}">Practise again</button><button class="gh" data-act="go" data-v="expert">Book an expert interview</button></div></div>
-  <div class="card"><h2>Answer by answer</h2>${STAGES.map(s=>{const st=iv.stages[s.k];if(!st)return'';return `<h3>${s.n}</h3>`+st.questions.map(q=>{const a=(st.eval?.answers||[]).find(x=>x.id===q.id)||{};return `<details><summary>${esc(q.question)} \u00b7 <span style="color:var(--blue)">${a.score??'\u2013'}/10</span>${a.dk?' <span class="chip wait">Didn\u2019t know</span>':''}${a.relevance==='off_topic'?' <span class="chip wait">Off topic</span>':a.relevance==='partly'?' <span class="chip wait">Partly answered</span>':''}</summary>${a.relevance&&a.relevance!=='on_topic'&&a.relevance_note?`<span class="lbl">Did you answer the question?</span><p>${esc(a.relevance_note)}</p>`:''}${(st.answers||[]).find(x=>x.qid===q.id)?.source==='upload'?'':''}<span class="lbl">What you said</span><p>${esc(a.transcript||'(not answered)')}</p><span class="lbl">What was missing</span><p>${esc(a.missing)}</p><span class="lbl">Better structure</span><p>${esc(a.better_structure)}</p><span class="lbl">A stronger answer</span><p>${esc(a.sample_answer)}</p>${checksHtml(st,q.id)}</details>`}).join('')}).join('')}</div>`}
+  <div class="card"><h2>Answer by answer</h2>${STAGES.map(s=>{const st=iv.stages[s.k];if(!st)return'';return `<h3>${s.n}</h3>`+st.questions.map(q=>{const a=(st.eval?.answers||[]).find(x=>x.id===q.id)||{};return `<details><summary>${esc(q.question)} \u00b7 <span style="color:var(--blue)">${a.score??'\u2013'}/10</span>${a.dk?' <span class="chip wait">Didn\u2019t know</span>':''}${a.relevance==='off_topic'?' <span class="chip wait">Off topic</span>':a.relevance==='partly'?' <span class="chip wait">Partly answered</span>':''}</summary>${a.relevance&&a.relevance!=='on_topic'&&a.relevance_note?`<span class="lbl">Did you answer the question?</span><p>${esc(a.relevance_note)}</p>`:''}${(st.answers||[]).find(x=>x.qid===q.id)?.source==='upload'?'':''}<span class="lbl">What you said</span><p>${esc(a.transcript||'(not answered)')}</p><span class="lbl">What was missing</span><p>${esc(a.missing)}</p><span class="lbl">Better structure</span><p>${esc(a.better_structure)}</p><span class="lbl">A stronger answer</span><p>${esc(a.sample_answer)}</p>${checksHtml(st,q.id)}</details>`}).join('')}).join('')}</div>${fbWidget('interview',iv.id)}`}
 function results(){const done=IVS.filter(x=>x.status==='done').reverse(),xs=XB.filter(x=>x.status==='done').reverse();
   app.innerHTML=`<h1>My results</h1><div class="card"><h2>CV</h2>${CV?.review?`<p>CV score <b>${CV.review.resume_score}/100</b>${CV.rewrite?' \u00b7 rewritten CV ready':''}</p><div class="btns"><button class="gh" data-act="go" data-v="cv">CV report</button>${CV.rewrite?'<button class="gh" data-act="go" data-v="fix">Rewritten CV</button>':''}</div>`:'<button data-act="go" data-v="cv">Get free CV diagnosis</button>'}</div>
   <div class="card"><h2>Interview reports</h2>${done.length?`<table class="stack"><thead><tr><th>Date</th><th>Type</th><th>Score</th><th></th></tr></thead><tbody>${done.map(x=>`<tr><td>${fmt(x.finished_at)}</td><td>${x.kind==='video'?'Video':'Voice'}</td><td class="n"><b>${x.report?.overall}</b>/100</td><td><button class="lk" data-act="go" data-v="report" data-a="${x.id}">Open</button></td></tr>`).join('')}</tbody></table>`:'<p class="sm">No reports yet.</p><button data-act="go" data-v="voice">Take an AI interview</button>'}</div>
+  ${PRS.some(x=>x.status==='done')?`<div class="card"><h2>Practice rounds</h2><table class="stack"><thead><tr><th>Date</th><th>Round</th><th>Score</th><th></th></tr></thead><tbody>${PRS.filter(x=>x.status==='done').reverse().map(x=>`<tr><td>${fmt(x.finished_at)}</td><td>${esc(SVC[x.kind].n)}</td><td class="n"><b>${x.report?.score}</b>/100</td><td><button class="lk" data-act="go" data-v="preport" data-a="${x.id}">Open</button></td></tr>`).join('')}</tbody></table></div>`:''}
+  ${APPS.length?`<div class="card"><h2>Job applications</h2>${APPS.map(a=>`<p><b>${esc(a.role)}</b> at ${esc(a.company)} \u00b7 <span class="sm mute">${fmt(a.created_at)}</span> <button class="lk" data-act="go" data-v="apply" data-a="${a.id}">Open</button></p>`).join('')}</div>`:''}
   ${xs.length?`<div class="card"><h2>Expert feedback</h2>${xs.map(x=>`<p><b>Live interview, ${fmt(x.reviewed_at)}</b> \u00b7 ${x.review?.overall}/100 <button class="lk" data-act="go" data-v="expertfb" data-a="${x.id}">Open</button></p>`).join('')}</div>`:''}`}
 
 /* ---------- 5. expert ---------- */
@@ -324,11 +347,12 @@ function expertFb(){const x=XB.find(b=>b.id===arg),r=x?.review;if(!r)return go('
   app.innerHTML=`${back('results','My results')}<div class="titlebar"><h1>Expert interview feedback</h1><div class="btns"><button data-act="pdfExpert" data-v="${x.id}">Download feedback</button></div></div><p class="mute">${longDate(r.at)}</p>
   <div class="card score"><div class="big">${r.overall}<small>/100</small></div><p style="flex:1 1 260px">${esc(r.summary)}</p></div>${stageCards(r.stages)}
   <div class="card"><h2>Skill scores</h2>${bars(r.dims,DIMS.map(d=>[d.k,d.n,d.c]))}</div><div class="card"><h2>HR qualities</h2>${bars(r.traits,TRAITS)}</div>
-  ${[['What went well',r.good],['What to improve',r.improve],['Body language and confidence',r.body],['Next steps',r.next]].filter(z=>z[1]).map(([h,t])=>`<div class="card"><h2>${h}</h2><p style="white-space:pre-wrap">${esc(t)}</p></div>`).join('')}`}
+  ${[['What went well',r.good],['What to improve',r.improve],['Body language and confidence',r.body],['Next steps',r.next]].filter(z=>z[1]).map(([h,t])=>`<div class="card"><h2>${h}</h2><p style="white-space:pre-wrap">${esc(t)}</p></div>`).join('')}${fbWidget('expert',x.id)}`}
 
 /* ---------- profile ---------- */
 function profile(){const p=P;
   app.innerHTML=`<h1>Profile</h1><div class="card"><div class="g2">${[['name','Full name'],['mobile','Mobile number'],['email','Email'],['location','Location'],['stream','Stream'],['role','Role you are applying for'],['college','College']].map(([k,n])=>`<div><label for="pf_${k}">${n}</label><input id="pf_${k}" value="${esc(p[k])}"></div>`).join('')}</div>
+   <div class="g2"><div><label for="pf_code">College code <small>(from your placement cell)</small></label><input id="pf_code" value="${esc(p.college_code||'')}" autocapitalize="characters"></div><div><label for="pf_lang">Feedback language</label><select id="pf_lang">${['English','Hinglish'].map(l=>`<option ${((p.lang||'English')===l)?'selected':''}>${l}</option>`).join('')}</select><span class="sm mute">Hinglish = Hindi in English letters. Interview questions stay in English.</span></div></div>
    <label for="pf_jd">Job description</label><textarea id="pf_jd" style="min-height:80px">${esc(p.jd)}</textarea><div class="btns"><button data-act="saveProf">Save</button><span class="sm mute" id="pfOk"></span></div></div>
   <div class="card"><h2>Your CV</h2><p class="sm">Upload a new CV to read it again. You will check the details before they are used.</p><input id="pfFile" type="file" accept=".pdf,image/*"><p class="err" id="pfErr" hidden></p><div class="btns"><button class="gh" data-act="newCv">Upload new CV</button><button class="gh" data-act="go" data-v="cvcheck">Check CV details</button></div></div>`}
 
@@ -336,13 +360,15 @@ function profile(){const p=P;
 async function adminLoad(){busy('Loading…');ADM=await api('adminData');}
 const pName=uid=>(ADM.profiles||[]).find(p=>p.id===uid)||{};
 async function aStudents(){if(!ADM)await adminLoad();const ivBy=uid=>(ADM.interviews||[]).filter(i=>i.user_id===uid&&i.status==='done');
-  app.innerHTML=`<h1>Students</h1><div class="stats">${stat('Students',ADM.profiles.length)}${stat('Reports done',ADM.interviews.filter(i=>i.status==='done').length)}${stat('Revenue','\u20b9'+ADM.purchases.reduce((a,p)=>a+(+p.amount||0),0))}</div>
-  <div class="card"><table class="stack"><thead><tr><th>Student</th><th>Contact</th><th>Role</th><th>CV</th><th>Last report</th><th>Joined</th></tr></thead><tbody>${ADM.profiles.map(p=>{const l=ivBy(p.id)[0];return `<tr><td><b>${esc(p.name)}</b><br><span class="sm mute">${esc(p.stream)} \u00b7 ${esc(p.location)}</span></td><td class="sm">${esc(p.mobile)}<br>${esc(p.email)}</td><td>${esc(p.role)}</td><td class="n">${ADM.cvs[p.id]?.score??'\u2013'}</td><td class="n">${l?l.overall+'/100':'\u2013'}</td><td>${fmt(p.created_at)}</td></tr>`}).join('')}</tbody></table>
+  app.innerHTML=`<h1>Students</h1><div class="stats">${stat('Students',ADM.profiles.length)}${stat('Reports done',ADM.interviews.filter(i=>i.status==='done').length)}${stat('Revenue','\u20b9'+ADM.purchases.reduce((a,p)=>a+(+p.amount||0),0))}${stat('Applications drafted',(ADM.applications||[]).length)}${stat('Practice rounds',(ADM.practices||[]).filter(x=>x.status==='done').length)}</div>
+  ${grantCard()}${srcCard()}
+  <div class="card"><table class="stack"><thead><tr><th>Student</th><th>Contact</th><th>Role</th><th>CV</th><th>Last report</th><th>Source</th><th>Joined</th></tr></thead><tbody>${ADM.profiles.map(p=>{const l=ivBy(p.id)[0];return `<tr><td><b>${esc(p.name)}</b><br><span class="sm mute">${esc(p.stream)} \u00b7 ${esc(p.location)}${p.college_code?' \u00b7 '+esc(p.college_code):''}</span></td><td class="sm">${esc(p.mobile)}<br>${esc(p.email)}</td><td>${esc(p.role)}</td><td class="n">${ADM.cvs[p.id]?.score??'\u2013'}</td><td class="n">${l?l.overall+'/100':'\u2013'}</td><td class="sm">${esc(p.src||'direct')}</td><td>${fmt(p.created_at)}</td></tr>`}).join('')}</tbody></table>
   <div class="btns"><button class="gh" data-act="csv">Copy for Excel</button><button class="gh" data-act="aRefresh">Refresh</button><span class="sm mute" id="csvMsg"></span></div></div>`}
 async function aPay(){if(!ADM)await adminLoad();
-  app.innerHTML=`<h1>Payments</h1><div class="card"><table class="stack"><thead><tr><th>Date</th><th>Student</th><th>Service</th><th>Amount</th><th>Razorpay ID</th><th>Used</th></tr></thead><tbody>${ADM.purchases.map(p=>`<tr><td>${fmt(p.created_at)}</td><td>${esc(pName(p.user_id).name)}</td><td>${esc(SVC[p.service]?.n)}</td><td class="n">\u20b9${p.amount}</td><td class="sm">${esc(p.razorpay_payment_id)}</td><td>${p.used_for?'Yes':'Not yet'}</td></tr>`).join('')||'<tr><td>No payments yet.</td></tr>'}</tbody></table></div>`}
+  app.innerHTML=`<h1>Payments</h1><div class="card"><table class="stack"><thead><tr><th>Date</th><th>Student</th><th>Service</th><th>Amount</th><th>Razorpay ID</th><th>Used</th></tr></thead><tbody>${ADM.purchases.map(p=>`<tr><td>${fmt(p.created_at)}</td><td>${esc(pName(p.user_id).name)}</td><td>${esc(SVC[p.service]?.n)}</td><td class="n">${+p.amount?'\u20b9'+p.amount:'Free'}</td><td class="sm">${esc(p.razorpay_payment_id||p.note||'')}</td><td>${p.used_for?'Yes':'Not yet'}</td></tr>`).join('')||'<tr><td>No payments yet.</td></tr>'}</tbody></table></div>`}
 async function aSettings(){if(!ADM)await adminLoad();const s=ADM.settings;
-  app.innerHTML=`<h1>Settings</h1><div class="card"><h2>Prices (\u20b9)</h2><div class="g2">${['fix','voice','video','expert'].map(k=>`<div><label for="pr_${k}">${SVC[k].n}</label><input id="pr_${k}" inputmode="numeric" value="${esc(s.prices?.[k])}"></div>`).join('')}</div>
+  app.innerHTML=`<h1>Settings</h1><div class="card"><h2>Prices (\u20b9)</h2><p class="sm mute">Set a price to 0 to make that service free.</p><div class="g2">${PAID.map(k=>`<div><label for="pr_${k}">${SVC[k].n}</label><input id="pr_${k}" inputmode="numeric" value="${esc(s.prices?.[k]??99)}"></div>`).join('')}</div>
+  <h3>CampusCrack Ready certificate</h3><label for="certMin">Minimum overall score to earn it</label><input id="certMin" inputmode="numeric" value="${esc(s.cert_min??75)}" style="max-width:120px">
   <h3>Expert interview availability (India time)</h3>${(()=>{const S={sat:[1,2,4,5],sun:[1,2,3,4,5],start:'12:00',end:'20:00',slots:8,leadDays:7,horizonDays:42,...(s.schedule||{})},wk=(d,n)=>[1,2,3,4,5].map(w=>`<label class="check" style="display:inline-flex;margin-right:10px"><input type="checkbox" id="sc_${d}${w}" ${S[d].includes(w)?'checked':''}><span>${['1st','2nd','3rd','4th','5th'][w-1]}</span></label>`).join('');
    return `<p class="sm"><b>Saturdays:</b></p>${wk('sat')}<p class="sm"><b>Sundays:</b></p>${wk('sun')}<div class="g2"><div><label for="scS">From</label><input id="scS" type="time" value="${esc(S.start)}"></div><div><label for="scE">To</label><input id="scE" type="time" value="${esc(S.end)}"></div><div><label for="scN">Slots per day</label><input id="scN" inputmode="numeric" value="${esc(S.slots)}"></div><div><label for="scL">Book at least (days ahead)</label><input id="scL" inputmode="numeric" value="${esc(S.leadDays)}"></div><div><label for="scH">Show slots up to (days ahead)</label><input id="scH" inputmode="numeric" value="${esc(S.horizonDays)}"></div></div><input type="hidden" id="bookL" value="${esc(s.booking_link||'')}">`})()}
   <div class="btns"><button data-act="saveSettings">Save</button><span class="sm mute" id="setMsg"></span></div></div>
@@ -388,6 +414,196 @@ function aConsole(){const b=ADM?.bookings.find(x=>x.id===arg);if(!b)return go('a
 function cRead(b){const n=id=>Math.max(0,Math.min(100,Math.round(+($(id)?.value)||0))),g=k=>($('cf_'+k)?.value||'').trim();
   return{overall:n('cs_overall'),dims:Object.fromEntries(DIMS.map(d=>[d.k,n('cs_'+d.k)])),stages:Object.fromEntries(STAGES.map(s=>[s.k,{score:n('css_'+s.k),verdict:$('csv_'+s.k).value,summary:($('csm_'+s.k).value||'').trim()}])),traits:b._draft?.traits||b.review?.traits||Object.fromEntries(TRAITS.map(([k])=>[k,(b.notes.traits[k]||0)*20])),summary:g('summary'),good:g('good'),improve:g('improve'),body:g('body'),next:g('next')}}
 
+/* ---------- recruiter's verdict, 7-day plan, certificate ---------- */
+function verdictCard(v){if(!v)return'';const c=v.decision==='Selected'?'okc':v.decision==='Rejected'?'bad':'wait';
+  return `<div class="card verdict ${c}"><span class="sm mute">Recruiter's verdict</span><h2 class="vd">${esc(v.decision)}</h2><p>${esc(v.reason)}</p>${v.change?`<p class="sm"><b>What would change it:</b> ${esc(v.change)}</p>`:''}</div>`}
+function planCard(iv){const pl=iv.report?.plan||[];if(!pl.length)return'';const done=ls.get('plan:'+iv.id)||{};const n=pl.filter(p=>done[p.day]).length;
+  return `<div class="card"><div class="titlebar"><h2 style="margin:0">Your 7-day plan</h2><span class="chip">${n} of ${pl.length} done</span></div><p class="sm mute">One task a day. Tick it off when you finish. Day 7 is a full retest so you can see your score go up.</p>
+  <ul class="plan">${pl.map(p=>`<li class="${done[p.day]?'on':''}"><button class="tick" data-act="planTick" data-v="${iv.id}" data-a="${p.day}" aria-label="Mark day ${p.day} done">${done[p.day]?'\u2713':''}</button><span><b>Day ${p.day}</b> \u00b7 <span class="sm mute">${p.minutes} min</span><br>${esc(p.task)}</span>${p.day===7?`<button class="gh" data-act="go" data-v="${iv.kind}">Retest</button>`:''}</li>`).join('')}</ul></div>`}
+const certOk=iv=>iv?.report&&(iv.report.cert??(+iv.report.overall>=+(SET.cert_min??75)));
+function certCard(iv){const min=+(SET.cert_min??75);
+  if(!certOk(iv))return `<div class="card sm mute">Score ${min}/100 or more in a full interview to earn the <b>CampusCrack Ready</b> certificate for your LinkedIn profile.</div>`;
+  return `<div class="card upsell cert"><div style="flex:1 1 240px"><span class="chip okc">Earned</span><h2>CampusCrack Ready certificate</h2><p class="sm">Download it and add it to your LinkedIn profile. Anyone can check it with its verification link.</p></div><div class="btns"><button data-act="certPdf" data-v="${iv.id}">Download certificate</button><a class="btn gh" target="_blank" rel="noopener" href="${esc(linkedinCert(iv))}">Add to LinkedIn</a></div></div>`}
+const verifyUrl=id=>`${SITE}?verify=${id}`;
+function linkedinCert(iv){const d=new Date(iv.finished_at||Date.now());return 'https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&'+new URLSearchParams({name:'CampusCrack Ready: Interview Readiness',organizationName:'CampusCrack AI',issueYear:d.getFullYear(),issueMonth:d.getMonth()+1,certUrl:verifyUrl(iv.id),certId:iv.id.slice(0,8).toUpperCase()}).toString()}
+function certPdf(iv){const d=new window.jspdf.jsPDF({unit:'pt',format:'a4',orientation:'landscape'}),W=d.internal.pageSize.getWidth(),H=d.internal.pageSize.getHeight(),r=iv.report;
+  d.setFillColor(10,92,255);d.rect(0,0,W,10,'F');d.rect(0,H-10,W,10,'F');d.setDrawColor(10,92,255);d.setLineWidth(1.2);d.rect(28,28,W-56,H-56);d.setDrawColor(255,174,43);d.setLineWidth(.8);d.rect(36,36,W-72,H-72);
+  const c=(t,y,size,style,col)=>{d.setFont('helvetica',style);d.setFontSize(size);d.setTextColor(...(col||[17,19,24]));for(const [i,l] of d.splitTextToSize(clean(t),W-160).entries())d.text(l,W/2,y+i*size*1.35,{align:'center'})};
+  c('CAMPUSCRACK AI',86,12,'bold',[10,92,255]);c('Certificate of Interview Readiness',128,28,'bold');c('This certifies that',172,12,'normal',[90,96,110]);
+  c(P.name,218,34,'bold',[10,92,255]);d.setDrawColor(200,204,214);d.line(W/2-170,232,W/2+170,232);
+  c(`completed a full three-round ${iv.kind} mock interview (Basic, Detailed and HR) for the role of ${iv.role}${iv.company?`, in the ${iv.company} interview style,`:''} and scored ${r.overall}/100, earning the`,262,13,'normal');
+  c('CampusCrack Ready',326,22,'bold',[200,120,0]);
+  c(`Issued ${longDate(iv.finished_at)}   |   Certificate ID ${iv.id.slice(0,8).toUpperCase()}`,370,11,'normal',[90,96,110]);
+  c(`Verify: ${verifyUrl(iv.id)}`,390,9.5,'normal',[10,92,255]);
+  d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(17,19,24);d.text('Ajay Kadam',W/2,H-104,{align:'center'});d.setFont('helvetica','normal');d.setFontSize(9.5);d.setTextColor(90,96,110);d.text('Talent Acquisition, CampusCrack AI',W/2,H-90,{align:'center'});
+  d.setFontSize(8);d.text("A practice assessment by CampusCrack AI. It is not an employer's hiring decision.",W/2,H-56,{align:'center'});d.save(`CampusCrack-Ready-${fn(P.name)}.pdf`)}
+let VERIFY=new URLSearchParams(location.search).get('verify');
+async function verifyView(){$('ws').innerHTML='';$('sub').innerHTML='';busy('Checking the certificate…');let r={ok:false};try{r=await api('verify',{id:VERIFY})}catch(e){}
+  app.innerHTML=r.ok?`<div class="card verdict okc" style="max-width:560px;margin:24px auto"><span class="chip okc">Verified</span><h1 style="margin:10px 0 4px">${esc(r.name)}</h1><p>Earned the <b>CampusCrack Ready</b> certificate: a full three-round ${esc(r.kind)} mock interview for <b>${esc(r.role)}</b>, scored <b>${esc(r.score)}/100</b> on ${esc(longDate(r.date))}.</p><p class="sm mute">A practice assessment by CampusCrack AI, not an employer's hiring decision.</p><div class="btns"><a class="btn gh" href="${esc(SITE)}">Visit CampusCrack AI</a></div></div>`
+   :`<div class="card" style="max-width:560px;margin:24px auto"><h1>Certificate not found</h1><p>This link does not match a CampusCrack Ready certificate. Check that the full link was copied.</p><div class="btns"><a class="btn gh" href="${esc(SITE)}">Visit CampusCrack AI</a></div></div>`}
+
+/* ---------- share card (image for Instagram / WhatsApp status) ---------- */
+async function shareCard(o){const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');
+  const g=x.createLinearGradient(0,0,1080,1350);g.addColorStop(0,'#0b1330');g.addColorStop(.6,'#13256b');g.addColorStop(1,'#1f4fe0');x.fillStyle=g;x.fillRect(0,0,1080,1350);
+  x.fillStyle='rgba(255,174,43,.14)';x.beginPath();x.arc(960,160,260,0,7);x.fill();
+  try{const img=new Image();img.src='data:image/svg+xml,'+encodeURIComponent(LOGO_SVG);await new Promise((ok,no)=>{img.onload=ok;img.onerror=no});x.drawImage(img,90,90,110,110)}catch(e){}
+  const F='"Plus Jakarta Sans","Figtree",Arial,sans-serif';x.fillStyle='#fff';x.font=`800 54px ${F}`;x.fillText('CampusCrack',225,162);x.fillStyle='#ffae2b';x.fillText('AI',225+x.measureText('CampusCrack ').width,162);
+  const wrap=(t,X,Y,maxW,lh)=>{const w=String(t).split(' ');let line='',y=Y;for(const s of w){const tt=line?line+' '+s:s;if(x.measureText(tt).width>maxW&&line){x.fillText(line,X,y);line=s;y+=lh}else line=tt}x.fillText(line,X,y);return y};
+  x.fillStyle='#c9d4ff';x.font=`600 46px ${F}`;wrap(o.title,90,370,900,60);
+  x.fillStyle='#fff';x.font=`800 300px ${F}`;x.fillText(String(o.score),80,720);const sw=x.measureText(String(o.score)).width;x.font=`700 90px ${F}`;x.fillStyle='#ffae2b';x.fillText('/100',100+sw,720);
+  if(o.badge){x.font=`700 44px ${F}`;const bw=x.measureText(o.badge).width+70;x.fillStyle='rgba(255,255,255,.14)';x.beginPath();x.roundRect?x.roundRect(90,780,bw,84,42):x.rect(90,780,bw,84);x.fill();x.fillStyle='#fff';x.fillText(o.badge,125,837)}
+  x.fillStyle='#fff';x.font=`700 52px ${F}`;x.fillText(first()||'',90,990);x.fillStyle='#c9d4ff';x.font=`500 38px ${F}`;wrap(o.sub||'',90,1050,900,50);
+  x.fillStyle='#ffae2b';x.font=`700 40px ${F}`;x.fillText('Practise free at',90,1220);x.fillStyle='#fff';x.font=`600 34px ${F}`;x.fillText(SITE.replace(/^https?:\/\//,'').replace(/\/$/,''),90,1272);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png')),file=new File([blob],'campuscrack-score.png',{type:'image/png'}),text=`I scored ${o.score}/100 on CampusCrack AI. Practise your campus interview free: ${SITE}?src=share`;
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='campuscrack-score.png';document.body.appendChild(a);a.click();a.remove();toast('Image saved. Post it on Instagram or WhatsApp status.')}
+
+/* ---------- feedback about CampusCrack ---------- */
+function fbWidget(about,item){if(FBK.some(f=>f.about===about&&String(f.item_id)===String(item)))return `<div class="card sm mute">Thanks for rating this. Your feedback helps us improve CampusCrack.</div>`;
+  return `<div class="card fbw" data-about="${about}" data-item="${esc(item)}"><h2>How useful was this?</h2><div class="stars" role="radiogroup" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button class="star" data-act="fbStar" data-v="${n}" aria-label="${n} star${n>1?'s':''}">\u2605</button>`).join('')}</div>
+  <label for="fbC_${about}">Anything we should improve? <small>(optional)</small></label><textarea id="fbC_${about}" style="min-height:60px" placeholder="What helped, what was confusing, what you would add"></textarea>
+  <label class="check"><input type="checkbox" id="fbS_${about}"><span class="sm">CampusCrack may share my comment with my first name on social media.</span></label><p class="err" id="fbE_${about}" hidden></p><div class="btns"><button data-act="fbSend" data-v="${about}">Send feedback</button></div></div>`}
+
+/* ---------- free job application ---------- */
+function applyView(){if(!cvOk())return go('cvcheck','review');const a=arg?APPS.find(x=>x.id===arg):null;
+  if(a){const d=a.data,box=(id,h,t,extra='')=>`<div class="card"><div class="titlebar"><h2 style="margin:0">${h}</h2><div class="btns" style="margin:0"><button class="gh" data-act="copyTxt" data-v="${id}">Copy</button>${extra}</div></div><pre class="draft" id="${id}">${hl(t)}</pre></div>`;
+    const mail=`mailto:?subject=${encodeURIComponent(d.subject||'')}&body=${encodeURIComponent(d.email||'')}`;
+    app.innerHTML=`${back('apply','All applications')}<h1>${esc(a.role)} at ${esc(a.company)}</h1><p class="mute">Drafted ${longDate(a.created_at)}. Fill anything marked <mark>[like this]</mark> before you send.</p>${d.after&&!d.email?'':''}
+    ${(d.match||[]).length?`<div class="card"><h2>How your CV matches this job</h2><ul class="ticks">${d.match.map(m=>`<li><b>${esc(m.requirement)}</b> \u2014 ${esc(m.evidence)}</li>`).join('')}</ul></div>`:''}
+    ${d.subject?`<div class="card"><h2>Subject line</h2><pre class="draft" id="apSub">${hl(d.subject)}</pre><div class="btns"><button class="gh" data-act="copyTxt" data-v="apSub">Copy</button></div></div>`:''}
+    ${d.email?box('apMail','Application email',d.email,`<a class="btn gh" href="${esc(mail)}">Open in email app</a>`):''}${d.cover_letter?box('apCover','Cover letter',d.cover_letter,`<button class="gh" data-act="pdfCover" data-v="${a.id}">PDF</button>`):''}${d.linkedin?box('apLi','LinkedIn message',d.linkedin):''}${d.whatsapp?box('apWa','WhatsApp message to HR',d.whatsapp,`<a class="btn gh" target="_blank" rel="noopener" href="${esc(waLink(d.whatsapp))}">WhatsApp</a>`):''}${d.followup?box('apFu','Follow-up if no reply in 7 days',d.followup):''}
+    ${afterBlock(a)}
+    ${(d.tips||[]).length?`<div class="card"><h2>Before you send</h2><ul>${d.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`:''}
+    <div class="card upsell"><div style="flex:1 1 240px"><h2>Got the interview call?</h2><p class="sm">Practise in the company's interview style, round by round.</p></div><button data-act="go" data-v="voice">AI voice interview</button></div>${fbWidget('apply',a.id)}`;return}
+  app.innerHTML=`${back()}<h1>Job application <span class="chip okc">Free</span></h1><p class="mute">${SVC.apply.d} Written from your confirmed CV, so every line is true.</p>
+  <div class="card"><h2>Which job are you applying for?</h2><div class="g2"><div><label for="aCo">Company name</label><input id="aCo" placeholder="e.g. Infosys"></div><div><label for="aRole">Role</label><input id="aRole" value="${esc(P.role)}"></div><div><label for="aMgr">Hiring manager's name <small>(optional)</small></label><input id="aMgr" placeholder="e.g. Ms. Priya Shah"></div></div>
+  <label for="aJd">Job description <small>(paste the full JD)</small></label><textarea id="aJd" style="min-height:140px">${esc(P.jd)}</textarea>
+  <p class="sm mute">You get: an application email, a cover letter, a LinkedIn message, a WhatsApp message to HR and a follow-up email. Up to 5 free drafts a day.</p><p class="err" id="aErr" hidden></p><div class="btns"><button data-act="doApply">Draft my application</button></div></div>
+  <div class="card"><h2>Already had an interview?</h2><p class="sm">Get a thank-you email, a result follow-up and WhatsApp versions, free.</p><div class="g2"><div><label for="afCo">Company name</label><input id="afCo"></div><div><label for="afRole">Role</label><input id="afRole" value="${esc(P.role)}"></div></div>${afterForm('')}</div>
+  ${APPS.length?`<div class="card"><h2>Your applications</h2>${APPS.map(x=>`<div class="titlebar" style="margin:6px 0"><span><b>${esc(x.role)}</b> at ${esc(x.company)} <span class="sm mute">\u00b7 ${fmt(x.created_at)}</span></span><button class="gh" data-act="go" data-v="apply" data-a="${x.id}">Open</button></div>`).join('')}</div>`:''}`}
+
+/* ---------- practice zone: group discussion, AI screening, negotiation ---------- */
+const PHOW={gd:['Read the topic and the other participants\u2019 points. They are read out to you.','Answer three turns out loud: open the discussion, respond to a participant by name, then summarise.','AI reviews your content, initiative, listening, structure and leadership.'],
+ screen:['Four questions, one at a time, on your camera. Each question gives you 30 seconds to think.','Recording starts by itself and stops at 90 seconds. One take only, like the real AI screening rounds.','AI reviews relevance, structure, confidence on camera and timing.'],
+ nego:['You get a practice job offer from an AI HR manager. It speaks to you.','Answer three turns out loud: react to the offer, handle the push-back, and respond to an extra condition.','AI reviews your tone, how you justify your ask, flexibility and how you close.']};
+function phub(k){const act=PRS.find(x=>x.kind===k&&x.status==='active'),past=PRS.filter(x=>x.kind===k&&x.status==='done').reverse();
+  app.innerHTML=`${back()}<h1>${SVC[k].n}</h1><p class="mute">${SVC[k].d}</p>
+  <div class="card"><h2>How it works</h2><ol class="flow">${PHOW[k].map(x=>`<li><span>${x}</span></li>`).join('')}</ol><p class="sm mute">${k==='screen'?'Use your phone or laptop camera in a quiet, well-lit place.':'Use Chrome or Safari, allow the microphone, and find a quiet place.'}</p></div>
+  ${act?`<div class="card upsell"><div style="flex:1 1 220px"><h2>Round in progress</h2><p class="sm">Pick up where you left off.</p></div><button data-act="go" data-v="prun" data-a="${act.id}">Continue</button></div>`
+   :access(k)?(!cvOk()?`<div class="card"><p>First confirm your CV details.</p><button data-act="go" data-v="cvcheck">Check my CV details</button></div>`:`<div class="card"><h2>Ready?</h2><p class="err" id="prErr" hidden></p><div class="btns"><button data-act="startPr" data-v="${k}">Start the round</button></div></div>`):payGate(k)}
+  ${past.length?`<div class="card"><h2>Your results</h2>${past.map(x=>`<div class="titlebar" style="margin:6px 0"><span><b>${x.report?.score}/100</b> \u00b7 ${esc(x.report?.verdict||'')} <span class="sm mute">\u00b7 ${fmt(x.finished_at)}</span></span><button class="gh" data-act="go" data-v="preport" data-a="${x.id}">Open</button></div>`).join('')}</div>`:''}`}
+const prKey=id=>'prc:'+id;
+function pContext(pr){const d=pr.data;
+  if(pr.kind==='gd')return `<div class="card"><span class="sm mute">Group discussion topic</span><h2>${esc(d.topic)}</h2>${d.background?`<p class="sm">${esc(d.background)}</p>`:''}<p class="sm mute">Other participants: ${d.participants.map(p=>esc(p.name)).join(', ')}</p></div>`;
+  if(pr.kind==='nego'){const o=d.offer||{};return `<div class="card"><span class="sm mute">Practice offer (role-play)</span><h2>${esc(o.company)}</h2><div class="stats">${stat('CTC',o.ctc_lpa+' LPA')}${stat('Fixed',o.fixed_lpa+' LPA')}${stat('Location',o.location||'\u2013')}</div><p class="sm">Variable: ${esc(o.variable||'\u2013')} \u00b7 Bond: ${esc(o.bond||'none')} \u00b7 Joining: ${esc(o.joining||'\u2013')}</p></div>`}
+  return `<div class="card sm">One take per question. 30 seconds to think, then recording starts by itself and stops at 90 seconds. Look at the camera lens.</div>`}
+function pRun(){if(typeof arg==='string')arg={id:arg};const pr=PRS.find(x=>x.id===arg?.id);if(!pr)return go('home');if(pr.status==='done')return go('preport',pr.id);
+  const steps=pr.data.steps,saved=ls.get(prKey(pr.id))||{},si=Math.min(arg.si??Math.max(0,steps.findIndex(s=>!saved[s.id])),steps.length-1),s=steps[si],have=saved[s.id],video=pr.kind==='screen',all=steps.every(x=>saved[x.id]);arg.si=si;
+  const who=pr.kind==='gd'?'Moderator and participants':pr.kind==='nego'?'HR manager':'Question';
+  app.innerHTML=`${back(pr.kind,SVC[pr.kind].n)}${pContext(pr)}<p class="sm mute">Step ${si+1} of ${steps.length}</p><div class="pbar"><span style="width:${Object.keys(saved).length/steps.length*100}%"></span></div>
+  <div class="card qcard"><span class="sm mute">${who}</span><p class="qtext">${esc(s.say)}</p><div class="btns"><button class="gh" data-act="pListen">Listen again</button></div></div>
+  <div class="card"><h2>Your turn</h2><p class="sm"><b>${esc(s.task)}</b> Speak for ${s.min}\u2013${s.max} seconds.</p>
+   ${video?`<video id="cam" class="cam" playsinline muted ${have?'hidden':''}></video>`:''}
+   <div class="rec">${have&&s.oneTake?'':video&&!have?`<button class="recbtn" id="pBtn" data-act="pThink">Start: ${s.think} seconds to think</button>`:`<button class="recbtn" id="pBtn" data-act="pRec">${have?'Record again':'Record answer'}</button>`}<span class="timer" id="pTimer"></span></div>
+   <p class="sm" id="pMsg">${have?`<span class="saved">\u2713 Answer saved (${have.secs}s).</span>`:video?'When you tap Start, you get thinking time; then recording starts by itself.':'Tap Record, answer out loud, then tap Stop.'}</p>
+   <div class="btns">${si>0?`<button class="gh" data-act="pGo" data-v="${si-1}">Previous</button>`:''}${si<steps.length-1&&have?`<button data-act="pGo" data-v="${si+1}">Next step</button>`:''}</div></div>
+  <div class="card"><h2>Submit for AI review</h2><p class="sm">${Object.keys(saved).length} of ${steps.length} answers recorded.</p><p class="err" id="pErr" hidden></p><div class="btns">${all?'<button data-act="pSubmit">Submit</button>':''}</div></div>`;
+  if(!arg.silent&&!have)speak(s.say);arg.silent=false}
+function pThink(){const pr=PRS.find(x=>x.id===arg.id),s=pr.data.steps[arg.si],btn=$('pBtn');let left=s.think;btn.textContent='Start recording now';btn.dataset.act='pRec';
+  const cam=$('cam');navigator.mediaDevices?.getUserMedia({video:{facingMode:'user'},audio:false}).then(st=>{if(PREC?.phase!=='think'){st.getTracks().forEach(t=>t.stop());return}PREC.preview=st;cam.srcObject=st;cam.play().catch(()=>{})}).catch(()=>{});
+  PREC={phase:'think',timer:setInterval(()=>{left--;const t=$('pTimer');if(t)t.textContent=`Thinking: ${left}s`;if(left<=0)pRec()},1000)};const t=$('pTimer');if(t)t.textContent=`Thinking: ${left}s`;$('pMsg').textContent='Think about your answer. Recording starts by itself.'}
+async function pRec(){const pr=PRS.find(x=>x.id===arg.id),s=pr.data.steps[arg.si],btn=$('pBtn'),msg=$('pMsg');
+  if(PREC&&PREC.phase==='rec'){const r=PREC;PREC=null;clearInterval(r.timer);if(btn)btn.disabled=true;msg.textContent='Saving your answer…';
+    try{const secs=Math.round((Date.now()-r.t0)/1000),out=await r.rec.stop();if(out.blob.size<2000)throw new Error('empty');
+      const path=`${U.id}/${pr.id}/${s.id}-${Date.now()}.${out.ext}`,{error}=await sb.storage.from('answers').upload(path,out.blob,{upsert:true,contentType:out.blob.type||undefined});if(error)throw error;
+      const saved=ls.get(prKey(pr.id))||{};saved[s.id]={path,secs};ls.set(prKey(pr.id),saved);if(secs<s.min)toast(`That answer was ${secs}s. Aim for at least ${s.min}s next time.`);arg={...arg,si:arg.si,silent:true};pRun()}
+    catch(e){msg.innerHTML='<span class="err">Could not save. Check your internet and record again.</span>';if(btn){btn.disabled=false;btn.textContent='Record answer';btn.dataset.act='pRec'}}return}
+  if(PREC&&PREC.phase==='think'){clearInterval(PREC.timer);PREC.preview?.getTracks().forEach(t=>t.stop());PREC=null}
+  try{window.speechSynthesis&&speechSynthesis.cancel();const video=pr.kind==='screen',rec=video?await startVideo():await startVoice(),t0=Date.now();
+    PREC={phase:'rec',rec,t0,timer:setInterval(()=>{const e=Math.floor((Date.now()-t0)/1000),t=$('pTimer');if(t)t.textContent=s.oneTake?`Recording: ${Math.max(0,s.max-e)}s left`:`${Math.floor(e/60)}:${String(e%60).padStart(2,'0')}`;if(e>=s.max+(s.oneTake?0:30)&&PREC?.phase==='rec')pRec()},500)};
+    if(btn){btn.textContent=s.oneTake?'Finish answer':'Stop';btn.classList.add('on');btn.dataset.act='pRec'}msg.textContent='Recording… answer now.'}
+  catch(e){PREC=null;msg.innerHTML=`<span class="err">We could not use your ${pr.kind==='screen'?'camera or microphone':'microphone'}. Allow access in your browser settings, then try again.</span>`}}
+async function pSubmit(){const pr=PRS.find(x=>x.id===arg.id),saved=ls.get(prKey(pr.id))||{},answers=Object.entries(saved).map(([sid,v])=>({sid,...v}));
+  busy('AI is reviewing your round… about a minute. Keep this page open.');
+  try{const r=await api('submitPractice',{id:pr.id,answers});Object.assign(pr,r.practice);go('preport',pr.id);toast('Your result is ready.')}catch(x){go('prun',{id:pr.id,silent:true});const e=$('pErr');if(e){e.textContent=x.message;e.hidden=false}}}
+function pReport(){const pr=PRS.find(x=>x.id===arg),r=pr?.report;if(!r)return go('results');
+  app.innerHTML=`${back('results','My results')}<div class="titlebar"><h1>${SVC[pr.kind].n}: your result</h1><div class="btns"><button class="gh" data-act="sharePr" data-v="${pr.id}">Share my score</button></div></div><p class="mute">${longDate(pr.finished_at)}${pr.kind==='gd'?` \u00b7 ${esc(pr.data.topic)}`:''}</p>
+  <div class="card score"><div class="big">${r.score}<small>/100</small></div><div style="flex:1 1 260px"><span class="chip ${/Needs/.test(r.verdict||'')?'wait':'okc'}">${esc(r.verdict)}</span><p>${esc(r.summary)}</p>${r.body_language?`<p class="sm"><b>Body language:</b> ${esc(r.body_language)}</p>`:''}</div></div>
+  <div class="card"><h2>Scores</h2>${(r.criteria||[]).map(c=>bars({v:c.score},[['v',c.name]])+`<p class="ev">${esc(c.note)}</p>`).join('')}</div>
+  <div class="card"><h2>Three things to do next time</h2><ul class="ticks">${(r.tips||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul><div class="btns"><button data-act="go" data-v="${pr.kind}">Practise again</button></div></div>
+  <div class="card"><h2>Turn by turn</h2>${pr.data.steps.map((s,i)=>{const a=(r.answers||[]).find(x=>x.id===s.id)||{};return `<details><summary>Step ${i+1}: ${esc(s.task)}</summary><span class="lbl">They said</span><p>${esc(s.say)}</p><span class="lbl">What you said</span><p>${esc(a.transcript||'(not answered)')}</p><span class="lbl">Feedback</span><p>${esc(a.feedback)}</p><span class="lbl">A stronger answer</span><p>${esc(a.better)}</p></details>`}).join('')}</div>${fbWidget('practice',pr.id)}`}
+
+/* ---------- college dashboard (placement officers) ---------- */
+async function collegeView(){const code=(typeof arg==='string'&&arg)||COLS[0]?.code;if(!code)return go('home');busy('Loading your students…');let r;
+  try{r=await api('collegeData',{code})}catch(e){app.innerHTML=`<div class="card"><p class="err">${esc(e.message)}</p></div>`;return}
+  const S=r.students,n=S.length,avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):'\u2013',link=`${SITE}?college=${r.college.code}&src=college-${r.college.code.toLowerCase()}`;window._colRows=S;
+  app.innerHTML=`${ADMIN&&!COLS.some(c=>c.code===code)?back('a_colleges','Colleges'):''}<h1>${esc(r.college.name)}</h1><p class="mute">Placement readiness dashboard \u00b7 college code <b>${esc(r.college.code)}</b></p>
+  ${COLS.length>1?`<div class="btns">${COLS.map(c=>`<button class="${c.code===code?'':'gh'}" data-act="go" data-v="college" data-a="${esc(c.code)}">${esc(c.name)}</button>`).join('')}</div>`:''}
+  <div class="stats">${stat('Students',n)}${stat('CV checked',S.filter(s=>s.cv!=null).length)}${stat('Took an AI interview',S.filter(s=>s.interviews).length)}${stat('CampusCrack Ready',S.filter(s=>s.ready).length)}${stat('Average CV score',avg(S.map(s=>s.cv).filter(v=>v!=null)))}${stat('Average best interview',avg(S.map(s=>s.best).filter(v=>v!=null)))}</div>
+  <div class="card"><h2>Invite your students</h2><p class="sm">Share this link in your batch WhatsApp group. Students who sign up with it (or enter code <b>${esc(r.college.code)}</b>) appear here.</p><pre class="draft" id="colLink">${esc(link)}</pre><div class="btns"><button class="gh" data-act="copyTxt" data-v="colLink">Copy link</button></div></div>
+  <div class="card"><h2>Students</h2>${n?`<div class="scroll"><table class="stack wide"><thead><tr><th>Student</th><th>Stream / role</th><th>CV</th><th>Interviews</th><th>Best</th><th>Readiness</th><th>Last active</th></tr></thead><tbody>${S.slice().sort((a,b)=>(b.best??-1)-(a.best??-1)).map(s=>`<tr><td><b>${esc(s.name)}</b><br><span class="sm mute">${esc(s.email)}</span></td><td class="sm">${esc(s.stream)}<br>${esc(s.role)}</td><td class="n">${s.cv??'\u2013'}</td><td class="n">${s.interviews}${s.practices?` <span class="sm mute">+${s.practices} practice</span>`:''}</td><td class="n">${s.best??'\u2013'}</td><td>${s.ready?'<span class="chip okc">Ready</span>':esc(s.readiness||'\u2013')}</td><td>${fmt(s.last)}</td></tr>`).join('')}</tbody></table></div>
+   <div class="btns"><button class="gh" data-act="colCsv">Copy for Excel</button><span class="sm mute" id="colMsg"></span></div>`:'<p class="sm">No students yet. Share the link above.</p>'}<p class="sm mute">You see scores only, never students\u2019 answers or recordings.</p></div>`}
+
+/* ---------- admin: colleges, feedback, free access ---------- */
+const svcOpts=()=>PAID.map(k=>`<option value="${k}">${esc(SVC[k].n)}</option>`).join('');
+async function aColleges(){if(!ADM)await adminLoad();const cnt=c=>(ADM.profiles||[]).filter(p=>(p.college_code||'').toUpperCase()===c).length,stu=n=>n+(n===1?' student':' students');
+  app.innerHTML=`<h1>Colleges</h1><p class="mute">Each college gets a code. Students enter it at sign-up (or use the college's invite link), and the placement officer sees their batch's readiness when they log in with their email.</p>
+  ${(ADM.colleges||[]).map(c=>`<div class="card"><div class="titlebar"><div><b>${esc(c.name)}</b> <span class="chip">${esc(c.code)}</span><br><span class="sm mute">Officer: ${esc(c.officer_email||'not set')} \u00b7 ${stu(cnt(c.code))}</span></div><div class="btns" style="margin:0"><button class="gh" data-act="go" data-v="college" data-a="${esc(c.code)}">Open dashboard</button><button class="lk" data-act="colEdit" data-v="${esc(c.code)}">Edit</button><button class="lk" data-act="colDel" data-v="${esc(c.code)}">Delete</button></div></div>
+   <div class="row" style="margin-top:10px;flex-wrap:wrap"><select id="cg_${esc(c.code)}" aria-label="Service">${svcOpts()}</select><button class="gh" data-act="grantCol" data-v="${esc(c.code)}">Give 1 free to all (${stu(cnt(c.code))})</button><span class="sm mute" id="cgm_${esc(c.code)}"></span></div></div>`).join('')||'<p class="mute">No colleges yet.</p>'}
+  <div class="card"><h2 id="colFormH">Add a college</h2><div class="g2"><div><label for="coCode">College code <small>(letters and numbers, e.g. ABCENG)</small></label><input id="coCode" autocapitalize="characters"></div><div><label for="coName">College name</label><input id="coName"></div><div><label for="coMail">Placement officer's email</label><input id="coMail" type="email"></div></div>
+   <p class="err" id="coErr" hidden></p><div class="btns"><button data-act="colSave">Save college</button></div></div>`}
+async function aFeedback(){if(!ADM)await adminLoad();const F=ADM.feedback||[],avg=a=>a.length?(a.reduce((x,y)=>x+y.rating,0)/a.length).toFixed(1):'\u2013',AB={cv:'CV report',apply:'Job application',interview:'AI interview',practice:'Practice round',expert:'Expert interview'};
+  app.innerHTML=`<h1>Student feedback</h1><div class="stats">${stat('Ratings',F.length)}${stat('Average',avg(F)+' / 5')}${Object.entries(AB).map(([k,n])=>stat(n,avg(F.filter(f=>f.about===k)))).join('')}</div>
+  <div class="card"><div class="titlebar"><h2 style="margin:0">Comments</h2><div class="btns" style="margin:0"><button class="gh" data-act="fbCopy">Copy shareable testimonials</button></div></div><span class="sm mute" id="fbMsg"></span>
+  ${F.filter(f=>f.comment).map(f=>`<div class="fbrow"><span class="stars sm">${'\u2605'.repeat(f.rating)}<span class="mute">${'\u2605'.repeat(5-f.rating)}</span></span> <b>${esc(pName(f.user_id).name||'Student')}</b> <span class="sm mute">\u00b7 ${esc(AB[f.about]||f.about)} \u00b7 ${fmt(f.created_at)}</span>${f.share_ok?' <span class="chip okc">OK to share</span>':''}<p>${esc(f.comment)}</p></div>`).join('')||'<p class="sm mute">No comments yet.</p>'}</div>`}
+function grantCard(){return `<div class="card"><h2>Give free access</h2><p class="sm">For a prize, a referral reward, a refund replacement or a college deal. The student sees it unlocked straight away.</p>
+  <div class="g2"><div><label for="gEmail">Student's email</label><input id="gEmail" list="gEmails" type="email"><datalist id="gEmails">${(ADM.profiles||[]).map(p=>`<option value="${esc(p.email)}">${esc(p.name)}</option>`).join('')}</datalist></div><div><label for="gSvc">Service</label><select id="gSvc">${svcOpts()}</select></div><div><label for="gNote">Reason <small>(for your records)</small></label><input id="gNote" placeholder="e.g. Referral reward"></div></div>
+  <div class="btns"><button data-act="grantOne">Give access</button><span class="sm mute" id="gMsg"></span></div></div>`}
+function srcCard(){const by={};for(const p of ADM.profiles||[]){const k=p.src||'direct';(by[k]=by[k]||{n:0,paid:new Set(),rev:0}).n++}
+  for(const x of ADM.purchases||[]){if(!(+x.amount>0))continue;const k=pName(x.user_id).src||'direct';if(!by[k])by[k]={n:0,paid:new Set(),rev:0};by[k].paid.add(x.user_id);by[k].rev+=+x.amount}
+  const rows=Object.entries(by).sort((a,b)=>b[1].rev-a[1].rev||b[1].n-a[1].n);
+  return `<div class="card"><h2>Where students come from</h2><p class="sm mute">From the link each student first used, for example <b>${esc(SITE)}?src=insta</b>.</p><table class="stack"><thead><tr><th>Source</th><th>Sign-ups</th><th>Paying students</th><th>Revenue</th></tr></thead><tbody>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v.n}</td><td class="n">${v.paid.size}</td><td class="n">\u20b9${v.rev}</td></tr>`).join('')||'<tr><td>No data yet.</td></tr>'}</tbody></table></div>`}
+
+/* ---------- CV file name check ---------- */
+const capW=w=>w?w[0].toUpperCase()+w.slice(1):'';
+const stdName=role=>[...String(P?.name||'').trim().split(/\s+/),...String(role||P?.role||'').split(/\s+/).slice(0,3)].map(w=>w.replace(/[^A-Za-z0-9]/g,'')).filter(Boolean).map(capW).join('_')+'_CV.pdf';
+function cvNameCheck(name){if(!name)return null;const ext=(name.split('.').pop()||'').toLowerCase(),base=name.replace(/\.[^.]+$/,''),first=String(P?.name||'').trim().split(/\s+/)[0]||'',I=[];
+  if(!['pdf','docx','doc'].includes(ext))I.push('Send your CV as a PDF. Photos and other formats often fail in company application systems.');
+  if(!first||!base.toLowerCase().includes(first.toLowerCase()))I.push('Your name is missing. A recruiter downloads hundreds of CVs, and "resume.pdf" gets lost.');
+  if(/(final|new|latest|updated|copy|draft|edited)|\(\d+\)|\bv\d\b/i.test(base))I.push('Words like "final", "new", "copy" or "(1)" look careless to a recruiter.');
+  if(/(whatsapp|img|scan|document|camscanner|download)/i.test(base))I.push('It looks like a scanned or forwarded file. Export a clean PDF from Word or Google Docs.');
+  if(/\d{5,}|\d{1,2}[-._]\d{1,2}[-._]\d{2,4}/.test(base))I.push('Remove dates and long numbers from the file name.');
+  if(/\s/.test(base)&&!I.length)I.push('Use underscores instead of spaces, so the name stays clean when emailed.');
+  return {name,issues:I,ok:!I.length,suggest:stdName()}}
+function cvNameCard(){const c=cvNameCheck(CV?.data?.file_name||ls.get('cvfile'));if(!c)return'';
+  return `<div class="card ${c.ok?'':'verdict wait'}"><h2>Your CV file name</h2><p>You uploaded: <b>${esc(c.name)}</b> ${c.ok?'<span class="chip okc">Looks professional</span>':'<span class="chip wait">Fix this</span>'}</p>
+  ${c.ok?'':`<ul>${c.issues.map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`}<p class="sm">Recruiters prefer: <b>${esc(c.suggest)}</b></p><p class="sm mute">Your CV rewrite downloads with this name automatically.</p></div>`}
+
+/* ---------- confidence score ---------- */
+function confidenceCard(iv){const c=iv.report?.confidence;if(!c)return'';
+  const hist=IVS.filter(x=>x.status==='done'&&x.report?.confidence).sort((a,b)=>String(a.finished_at).localeCompare(String(b.finished_at))).map(x=>x.report.confidence.score);
+  return `<div class="card"><div class="titlebar"><h2 style="margin:0">Confidence</h2><span class="chip ${c.score>=70?'okc':c.score>=50?'wait':''}">${c.score}/100</span></div>
+  ${hist.length>1?`<p class="sm">Your confidence across interviews: <b>${hist.join(' \u2192 ')}</b>${hist.at(-1)>hist[0]?' \u2014 going up.':''}</p>`:''}
+  ${(c.signals||[]).map(s=>bars({v:s.score},[['v',s.name]])+`<p class="ev">${esc(s.note)}</p>`).join('')}
+  <span class="lbl">3 ways to sound more confident</span><ul class="ticks">${(c.tips||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`}
+
+/* ---------- messages after an interview ---------- */
+const waLink=t=>'https://wa.me/?text='+encodeURIComponent(t||'');
+function afterForm(id){return `<div class="g2"><div><label for="afName">Interviewer's name <small>(optional)</small></label><input id="afName" placeholder="e.g. Mr. Rohan Mehta"></div>
+  <div><label for="afRound">Which round?</label><select id="afRound">${['HR round','Technical round','Managerial round','Final round','Group discussion','Campus interview'].map(r=>`<option>${r}</option>`).join('')}</select></div></div>
+  <label for="afTopic">One thing you discussed <small>(optional, makes it personal)</small></label><input id="afTopic" placeholder="e.g. my dashboard project, their new Pune office">
+  <p class="err" id="afErr" hidden></p><div class="btns"><button data-act="doAfter" data-v="${id||''}">Write my after-interview messages</button></div>`}
+function afterBlock(a){const f=a.data.after;
+  if(!f)return `<div class="card"><h2>After your interview</h2><p class="sm">Get a thank-you email, a polite result follow-up and WhatsApp versions for this job, free.</p>${afterForm(a.id)}</div>`;
+  const box=(id,h,t,extra='')=>`<div class="card"><div class="titlebar"><h2 style="margin:0">${h}</h2><div class="btns" style="margin:0"><button class="gh" data-act="copyTxt" data-v="${id}">Copy</button>${extra}</div></div><pre class="draft" id="${id}">${hl(t)}</pre></div>`;
+  const mail=m=>`<a class="btn gh" href="mailto:?subject=${encodeURIComponent(m?.subject||'')}&body=${encodeURIComponent(m?.body||'')}">Email app</a>`;
+  return `<h2 class="sec">After your ${esc(f.round||'interview')}</h2>${(f.when||[]).length?`<div class="card"><h2>When to send</h2><ul>${f.when.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`:''}
+  ${box('afTy','Thank-you email (send today)',`Subject: ${f.thank_you?.subject||''}\n\n${f.thank_you?.body||''}`,mail(f.thank_you))}
+  ${box('afWa1','WhatsApp thank-you',f.whatsapp_thanks,`<a class="btn gh" target="_blank" rel="noopener" href="${esc(waLink(f.whatsapp_thanks))}">WhatsApp</a>`)}
+  ${box('afFu','Result follow-up email',`Subject: ${f.status_followup?.subject||''}\n\n${f.status_followup?.body||''}`,mail(f.status_followup))}
+  ${box('afWa2','WhatsApp result follow-up',f.whatsapp_followup,`<a class="btn gh" target="_blank" rel="noopener" href="${esc(waLink(f.whatsapp_followup))}">WhatsApp</a>`)}
+  <details class="card"><summary>Had another round? Write new messages</summary>${afterForm(a.id)}</details>`}
+
 /* ---------- PDF ---------- */
 const clean=s=>String(s??'').replace(/[\u201C\u201D]/g,'"').replace(/[\u2018\u2019]/g,"'").replace(/[\u2013\u2014]/g,'-').replace(/\u20b9/g,'Rs ').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g,'');
 function pdf(title,sub,blocks,file){const d=new window.jspdf.jsPDF({unit:'pt',format:'a4'}),PW=d.internal.pageSize.getWidth(),H=d.internal.pageSize.getHeight(),M=48,W=PW-2*M;let y=M;
@@ -412,14 +628,14 @@ const ACT={
  cvConfirm:async()=>{const d=cvCollect(),er=$('cvErr');er.hidden=true;
    if(d.experience.some(e=>!e.company||!e.title)){er.textContent='Every job needs a company and a job title. Remove empty jobs.';er.hidden=false;return}
    if(d.experience.filter(e=>e.current).length>1){er.textContent='Only one job can be your current job.';er.hidden=false;return}
-   d.unsure=[];const{error}=await sb.from('cvs').update({data:d,confirmed:true,review:null,updated_at:new Date().toISOString()}).eq('user_id',U.id);if(error){er.textContent=error.message;er.hidden=false;return}
+   d.unsure=[];if(CV.data?.file_name||ls.get('cvfile'))d.file_name=CV.data?.file_name||ls.get('cvfile');const{error}=await sb.from('cvs').update({data:d,confirmed:true,review:null,updated_at:new Date().toISOString()}).eq('user_id',U.id);if(error){er.textContent=error.message;er.hidden=false;return}
    CV={...CV,data:d,confirmed:true,review:null};toast('Thank you. Your CV details are confirmed.');if(arg==='review'||!CV.review)ACT.review();else go('cv')},
  review:async()=>{busy('Reviewing your CV like a recruiter…');try{const r=await api('reviewCv');CV.review=r.review;go('cv')}catch(x){go('cv');const e=$('cErr');if(e){e.textContent=x.message;e.hidden=false}}},
  doFix:async()=>{const co=$('fCo').value.trim(),ro=$('fRole').value.trim(),jd=$('fJd').value.trim(),fe=$('fErr');fe.hidden=true;
    if(!co||!ro||jd.length<80){fe.textContent='Add the company name, the role and the full job description.';fe.hidden=false;return}
    busy(`Rewriting your CV for ${ro} at ${co}… about a minute.`);try{const r=await api('rewriteCv',{company:co,role:ro,jd});CV.rewrite=r.rewrite;await load();go('fix')}catch(x){go('fix');const e=$('fErr');if(e){e.textContent=x.message;e.hidden=false}else toast(x.message)}},
  pay:b=>pay(b.dataset.v),
- startIv:async b=>{const k=b.dataset.v,jd=$('pJd').value.trim();busy('Preparing your Basic interview…');try{const r=await api('startInterview',{kind:k,jd});await load();go('stage',{ivId:r.interview.id,si:0})}catch(x){go(k);const e=$('pErr');if(e){e.textContent=x.message;e.hidden=false}}},
+ startIv:async b=>{const k=b.dataset.v,jd=$('pJd').value.trim(),company=$('pCo').value;busy(`Preparing your ${company?company+'-style ':''}Basic interview…`);try{const r=await api('startInterview',{kind:k,jd,company});await load();go('stage',{ivId:r.interview.id,si:0})}catch(x){go(k);const e=$('pErr');if(e){e.textContent=x.message;e.hidden=false}}},
  openStage:async b=>{const k=b.dataset.k,si=+b.dataset.v,iv=activeIv(k);if(!iv)return;if(iv.stages?.[STAGES[si].k])return go('stage',{ivId:iv.id,si});busy(`Preparing your ${STAGES[si].n.toLowerCase()}…`);try{const r=await api('openStage',{id:iv.id,stage:si});Object.assign(iv,r.interview);go('stage',{ivId:iv.id,si})}catch(x){go(k);toast(x.message)}},
  ivCancel:async b=>{if(!confirmBox())return;await api('cancelInterview',{id:b.dataset.v});await load();go(view)},
  listen:()=>{const{ivId,si}=arg,iv=IVS.find(x=>x.id===ivId),st=iv.stages[STAGES[si].k],saved=ls.get(recKey(iv,si))||{};const qi=arg.qi??Math.max(0,st.questions.findIndex(q=>!saved[q.id]));speak(st.questions[qi].question)},
@@ -433,15 +649,44 @@ const ACT={
  slotPick:b=>{const box=$('slotBox');PICK=b.dataset.v;box._draw(box.dataset.day)},
  reqExpert:async()=>{if(!PICK)return;const box=$('slotBox'),btn=box.querySelector('[data-act=reqExpert]');btn.disabled=true;btn.textContent='Booking…';
    try{await api('requestExpert',{slot:PICK,id:box.dataset.id||undefined});await load();toast('Booked. Check your email for the confirmation.');go('expert')}catch(x){const e=$('xErr');if(e){e.textContent=x.message;e.hidden=false}btn.disabled=false;loadSlots(box)}},
- saveProf:async()=>{const row={id:U.id};for(const k of['name','mobile','email','location','stream','role','college'])row[k]=$('pf_'+k).value.trim();row.jd=$('pf_jd').value.trim();const{error}=await sb.from('profiles').upsert(row);if(error){toast(error.message);return}P={...P,...row};$('pfOk').textContent='Saved.'},
+ saveProf:async()=>{const row={id:U.id};for(const k of['name','mobile','email','location','stream','role','college'])row[k]=$('pf_'+k).value.trim();row.jd=$('pf_jd').value.trim();row.college_code=$('pf_code').value.trim().toUpperCase()||null;row.lang=$('pf_lang').value;const{error}=await sb.from('profiles').upsert(row);if(error){toast(error.message);return}P={...P,...row};$('pfOk').textContent='Saved.'},
  newCv:async()=>{const f=$('pfFile').files[0],er=$('pfErr');if(!f){er.textContent='Choose a PDF or photo first.';er.hidden=false;return}try{await readCv(f,'')}catch(x){profile();$('pfErr').textContent=x.message;$('pfErr').hidden=false}},
  pdfCv:()=>{const r=CV.review;pdf('CV diagnosis report',`${P.name} | ${P.role} | ${longDate()}`,[{big:`CV score: ${r.resume_score}/100`},{p:r.fit_summary},{h:'Skills this role needs'},...(r.role_skills||[]).map(s=>({li:`${s.skill} (${s.status}): ${s.note}`})),{h:'Fix these before your interview'},...(r.missing_info||[]).map(x=>({li:x})),{h:'Questions a recruiter will surely ask'},...(r.likely_questions||[]).map(x=>({li:x}))],`CV-Report-${fn(P.name)}.pdf`)},
- pdfFix:()=>{const f=CV.rewrite;pdf(f.name,f.contact,[{p:f.headline},{h:'Summary'},{p:f.summary},{h:'Experience'},...(f.experience||[]).flatMap(e=>[{lbl:`${e.title}, ${e.org}  |  ${e.dates||''}`},...(e.bullets||[]).map(x=>({li:x}))]),...((f.projects||[]).length?[{h:'Projects'},...f.projects.flatMap(e=>[{lbl:e.title},...(e.bullets||[]).map(x=>({li:x}))])]:[]),{h:'Education'},...(f.education||[]).map(e=>({li:[e.title,e.place,e.dates,e.detail].filter(Boolean).join(', ')})),{h:'Skills'},{p:(f.skills||[]).join('  |  ')},...((f.achievements||[]).length?[{h:'Achievements'},...f.achievements.map(x=>({li:x}))]:[])],`CV-${fn(f.name)}.pdf`)},
+ pdfFix:()=>{const f=CV.rewrite;pdf(f.name,f.contact,[{p:f.headline},{h:'Summary'},{p:f.summary},{h:'Experience'},...(f.experience||[]).flatMap(e=>[{lbl:`${e.title}, ${e.org}  |  ${e.dates||''}`},...(e.bullets||[]).map(x=>({li:x}))]),...((f.projects||[]).length?[{h:'Projects'},...f.projects.flatMap(e=>[{lbl:e.title},...(e.bullets||[]).map(x=>({li:x}))])]:[]),{h:'Education'},...(f.education||[]).map(e=>({li:[e.title,e.place,e.dates,e.detail].filter(Boolean).join(', ')})),{h:'Skills'},{p:(f.skills||[]).join('  |  ')},...((f.achievements||[]).length?[{h:'Achievements'},...f.achievements.map(x=>({li:x}))]:[])],stdName(f.target?.role))},
  pdfReport:b=>{const iv=IVS.find(x=>x.id===b.dataset.v),r=iv.report;pdf('Interview feedback report',`${P.name} | ${iv.role} | ${iv.kind} interview | ${longDate(iv.finished_at)}`,[{big:`Overall: ${r.overall}/100 - ${r.readiness}`},{p:r.summary},...stageBlocks(r),...(r.rules_score!=null?[{h:'Delivery checks (CampusCrack rules)'},{p:`AI review ${r.ai_overall}/100 - Delivery ${r.rules_score}/100`},...STAGES.filter(s=>iv.stages[s.k]?.eval?.rules).map(s=>({li:`${s.n}: `+dMetrics(iv.stages[s.k].eval.rules.summary,iv.kind==='video').map(([l,v])=>`${l} ${v}`).join(', ')}))]:[]),{h:'Skill scores'},...DIMS.map(d=>({lbl:`${d.n}: ${r.dimensions?.[d.k]?.score}/100`,p:'Missing: '+(r.dimensions?.[d.k]?.missing||'-')})),{h:'HR qualities'},...TRAITS.map(([k,n])=>({li:`${n}: ${r.traits?.[k]}/100`})),{h:'Strengths'},...(r.strengths||[]).map(x=>({li:x})),{h:'Gaps to fix'},...(r.gaps||[]).map(x=>({li:x})),{h:'Practice tasks'},...(r.tasks||[]).map(t=>({lbl:t.title,p:t.detail})),{h:'Answer by answer'},...STAGES.flatMap(s=>{const st=iv.stages[s.k];return st?[{lbl:s.n},...st.questions.flatMap(q=>{const a=(st.eval?.answers||[]).find(x=>x.id===q.id)||{};return[{lbl:`${q.question} (${a.score??'-'}/10)`},{p:'What you said: '+(a.transcript||'-')},{p:'Missing: '+(a.missing||'-')},{p:'A stronger answer: '+(a.sample_answer||'-')}]})]:[]})],`Interview-Report-${fn(P.name)}.pdf`)},
  pdfExpert:b=>{const x=XB.find(z=>z.id===b.dataset.v),r=x.review;pdf('Expert interview feedback',`${P.name} | ${P.role} | ${longDate(r.at)}`,[{big:`Overall: ${r.overall}/100`},{p:r.summary},...stageBlocks(r),{h:'Skill scores'},...DIMS.map(d=>({li:`${d.n}: ${r.dims?.[d.k]}/100`})),{h:'HR qualities'},...TRAITS.map(([k,n])=>({li:`${n}: ${r.traits?.[k]}/100`})),...[['What went well',r.good],['What to improve',r.improve],['Body language and confidence',r.body],['Next steps',r.next]].filter(z=>z[1]).flatMap(([h,t])=>[{h},{p:t}])],`Expert-Feedback-${fn(P.name)}.pdf`)},
  aRefresh:async()=>{ADM=null;render()},
+ shareIv:b=>{const iv=IVS.find(x=>x.id===b.dataset.v),r=iv.report;shareCard({title:`Full ${iv.kind} mock interview \u00b7 ${iv.role}`,score:r.overall,badge:certOk(iv)?'CampusCrack Ready':r.readiness,sub:`Basic, Detailed and HR rounds${iv.company?` \u00b7 ${iv.company} style`:''}`})},
+ shareCv:()=>shareCard({title:`CV score for ${P.role}`,score:CV.review.resume_score,badge:'Free CV check',sub:'Recruiter-style CV review'}),
+ sharePr:b=>{const pr=PRS.find(x=>x.id===b.dataset.v);shareCard({title:SVC[pr.kind].n,score:pr.report.score,badge:pr.report.verdict,sub:pr.kind==='gd'?pr.data.topic:'Campus placement practice'})},
+ certPdf:b=>certPdf(IVS.find(x=>x.id===b.dataset.v)),
+ planTick:b=>{const k='plan:'+b.dataset.v,d=ls.get(k)||{};d[b.dataset.a]=!d[b.dataset.a];ls.set(k,d);render()},
+ fbStar:b=>{const w=b.closest('.fbw');w.dataset.rating=b.dataset.v;w.querySelectorAll('.star').forEach(x=>x.classList.toggle('on',+x.dataset.v<=+b.dataset.v))},
+ fbSend:async b=>{const w=b.closest('.fbw'),ab=w.dataset.about,er=$('fbE_'+ab);er.hidden=true;if(!w.dataset.rating){er.textContent='Tap the stars to rate first.';er.hidden=false;return}
+   b.disabled=true;const row={user_id:U.id,about:ab,item_id:w.dataset.item,rating:+w.dataset.rating,comment:$('fbC_'+ab).value.trim().slice(0,1000)||null,share_ok:$('fbS_'+ab).checked};
+   const{error}=await sb.from('feedback').insert(row);if(error&&!/duplicate/i.test(error.message)){er.textContent='Could not send. Please try again.';er.hidden=false;b.disabled=false;return}FBK.push(row);toast('Thank you for your feedback!');w.outerHTML=fbWidget(ab,row.item_id)},
+ copyTxt:b=>{const t=$(b.dataset.v)?.innerText||'';navigator.clipboard.writeText(t).then(()=>toast('Copied.'),()=>toast('Copy was blocked. Select the text and copy it.'))},
+ doAfter:async b=>{const id=b.dataset.v,er=$('afErr');er.hidden=true;const body={id:id||null,interviewer:$('afName').value.trim(),round:$('afRound').value,topic:$('afTopic').value.trim()};
+   if(!id){body.company=$('afCo').value.trim();body.role=$('afRole').value.trim();if(!body.company||!body.role){er.textContent='Add the company name and the role.';er.hidden=false;return}}
+   busy('Writing your thank-you and follow-up messages…');try{const r=await api('draftAfterInterview',body);const k=APPS.findIndex(x=>x.id===r.application.id);if(k>=0)APPS[k]=r.application;else APPS.unshift(r.application);go('apply',r.application.id)}catch(x){go('apply',id||null);const e=$('afErr');if(e){e.textContent=x.message;e.hidden=false}else toast(x.message)}},
+ doApply:async()=>{const co=$('aCo').value.trim(),ro=$('aRole').value.trim(),jd=$('aJd').value.trim(),manager=$('aMgr').value.trim(),er=$('aErr');er.hidden=true;
+   if(!co||!ro||jd.length<80){er.textContent='Add the company name, the role and the full job description.';er.hidden=false;return}
+   busy(`Writing your application for ${ro} at ${co}… about 30 seconds.`);try{const r=await api('draftApplication',{company:co,role:ro,jd,manager});APPS.unshift(r.application);go('apply',r.application.id)}catch(x){go('apply');const e=$('aErr');if(e){e.textContent=x.message;e.hidden=false}}},
+ pdfCover:b=>{const a=APPS.find(x=>x.id===b.dataset.v);pdf('Cover letter',`${P.name} | ${a.role} at ${a.company} | ${longDate()}`,String(a.data.cover_letter||'').split(/\n\s*\n/).map(p=>({p})),`Cover-Letter-${fn(a.company)}-${fn(P.name)}.pdf`)},
+ startPr:async b=>{const k=b.dataset.v;busy('Preparing your round…');try{const r=await api('startPractice',{kind:k});PRS.push(r.practice);await load();go('prun',{id:r.practice.id})}catch(x){go(k);const e=$('prErr');if(e){e.textContent=x.message;e.hidden=false}else toast(x.message)}},
+ pListen:()=>{const pr=PRS.find(x=>x.id===arg.id);speak(pr.data.steps[arg.si].say)},
+ pThink:()=>pThink(),pRec:()=>pRec(),
+ pGo:b=>{if(PREC){try{PREC.rec?.cancel();PREC.preview?.getTracks().forEach(t=>t.stop())}catch(e){}clearInterval(PREC.timer);PREC=null}arg={...arg,si:+b.dataset.v,silent:false};pRun();window.scrollTo(0,0)},
+ pSubmit:()=>pSubmit(),
+ colCsv:()=>{const S=window._colRows||[],t='Name,Email,Mobile,Stream,Role,CV score,Interviews,Best score,Readiness,Ready\n'+S.map(s=>[s.name,s.email,s.mobile,s.stream,s.role,s.cv??'',s.interviews,s.best??'',s.readiness??'',s.ready?'Yes':'No'].map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');navigator.clipboard.writeText(t).then(()=>$('colMsg').textContent='Copied. Paste into Excel.',()=>$('colMsg').textContent='Copy was blocked.')},
+ colSave:async()=>{const er=$('coErr');er.hidden=true;try{await api('adminSaveCollege',{code:$('coCode').value,name:$('coName').value,officer_email:$('coMail').value});ADM=null;toast('College saved.');render()}catch(x){er.textContent=x.message;er.hidden=false}},
+ colEdit:b=>{const c=ADM.colleges.find(x=>x.code===b.dataset.v);$('coCode').value=c.code;$('coName').value=c.name;$('coMail').value=c.officer_email||'';$('colFormH').textContent='Edit '+c.name;$('coName').focus()},
+ colDel:async b=>{if(!confirm('Delete this college? Students keep their accounts; the officer loses dashboard access.'))return;await api('adminDeleteCollege',{code:b.dataset.v});ADM=null;render()},
+ grantCol:async b=>{const code=b.dataset.v,svc=$('cg_'+code).value,m=$('cgm_'+code);if(!confirm(`Give one free ${SVC[svc].n} to every student with code ${code}?`))return;m.textContent='Giving…';try{const r=await api('grantAccess',{college_code:code,service:svc,note:'College offer '+code});m.textContent=`Done: ${r.students} students.`;ADM=null}catch(x){m.textContent=x.message}},
+ grantOne:async()=>{const m=$('gMsg'),email=$('gEmail').value.trim();if(!email){m.textContent='Enter the student\'s email.';return}m.textContent='Giving…';try{await api('grantAccess',{email,service:$('gSvc').value,note:$('gNote').value.trim()||'Given by admin'});m.textContent='Done. It is unlocked for the student.';ADM=null}catch(x){m.textContent=x.message}},
+ fbCopy:()=>{const t=(ADM.feedback||[]).filter(f=>f.share_ok&&f.comment&&f.rating>=4).map(f=>`"${f.comment}" \u2014 ${(pName(f.user_id).name||'Student').split(' ')[0]}`).join('\n\n');navigator.clipboard.writeText(t||'No shareable comments yet.').then(()=>$('fbMsg').textContent='Copied.',()=>$('fbMsg').textContent='Copy was blocked.')},
  csv:()=>{const t='Name,Mobile,Email,Location,Stream,Role,CV score,Joined\n'+ADM.profiles.map(p=>[p.name,p.mobile,p.email,p.location,p.stream,p.role,ADM.cvs[p.id]?.score??'',(p.created_at||'').slice(0,10)].map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');navigator.clipboard.writeText(t).then(()=>$('csvMsg').textContent='Copied. Paste into Excel.',()=>$('csvMsg').textContent='Copy was blocked.')},
- saveSettings:async()=>{const prices=Object.fromEntries(['fix','voice','video','expert'].map(k=>[k,$('pr_'+k).value]));const bl=$('bookL').value.trim();if(bl&&!bl.startsWith('https://')){$('setMsg').textContent='The link must start with https://';return}const rules=readRules(),schedule={sat:[1,2,3,4,5].filter(w=>$('sc_sat'+w).checked),sun:[1,2,3,4,5].filter(w=>$('sc_sun'+w).checked),start:$('scS').value,end:$('scE').value,slots:+$('scN').value,leadDays:+$('scL').value,horizonDays:+$('scH').value};try{await api('adminSettings',{prices,booking_link:bl,rules,schedule});const rm=$('ruMsg');if(rm)rm.textContent='Saved.';ADM=null;const s=await sb.from('settings').select('*').eq('id',1).single();if(s.data)SET=s.data;$('setMsg').textContent='Saved.'}catch(x){$('setMsg').textContent=x.message}},
+ saveSettings:async()=>{const prices=Object.fromEntries(PAID.map(k=>[k,$('pr_'+k).value])),cert_min=+$('certMin').value||75;const bl=$('bookL').value.trim();if(bl&&!bl.startsWith('https://')){$('setMsg').textContent='The link must start with https://';return}const rules=readRules(),schedule={sat:[1,2,3,4,5].filter(w=>$('sc_sat'+w).checked),sun:[1,2,3,4,5].filter(w=>$('sc_sun'+w).checked),start:$('scS').value,end:$('scE').value,slots:+$('scN').value,leadDays:+$('scL').value,horizonDays:+$('scH').value};try{await api('adminSettings',{prices,booking_link:bl,rules,schedule,cert_min});const rm=$('ruMsg');if(rm)rm.textContent='Saved.';ADM=null;const s=await sb.from('settings').select('*').eq('id',1).single();if(s.data)SET=s.data;$('setMsg').textContent='Saved.'}catch(x){$('setMsg').textContent=x.message}},
  cqGen:async()=>{const b=ADM.bookings.find(x=>x.id===arg);busy('Preparing questions from the CV…');try{const r=await api('expertQuestions',{id:b.id});b.questions=r.questions}catch(x){toast(x.message)}aConsole()},
  cRate:b=>{const bk=ADM.bookings.find(x=>x.id===arg);bk.notes.ratings[b.dataset.i]=+b.dataset.v;b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))},
  cTrait:b=>{const bk=ADM.bookings.find(x=>x.id===arg);bk.notes.traits[b.dataset.k]=+b.dataset.v;b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))},
@@ -454,10 +699,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 
 /* ---------- start ---------- */
 async function boot(){if(!CFG.SUPABASE_URL||CFG.SUPABASE_URL.includes('YOUR-')){app.innerHTML='<div class="card"><h2>Almost there</h2><p>Fill in config.js with your Supabase details (see README step 3).</p></div>';return}
+  const q=new URLSearchParams(location.search),src=(q.get('src')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40),col=(q.get('college')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,20);
+  if(src&&!ls.get('src'))ls.set('src',src);if(col)ls.set('college',col);if(VERIFY)return verifyView();
   const{data:{session}}=await sb.auth.getSession();U=session?.user||null;
   sb.auth.onAuthStateChange(async(_e,s)=>{const nu=s?.user||null;if(nu?.id===U?.id)return;U=nu;if(U){await start()}else render()});
   if(U)await start();else render()}
-async function start(){busy('Loading your account…');try{const[me]=await Promise.all([api('me').catch(()=>({admin:false})),load()]);ADMIN=!!me.admin;render()}catch(e){app.innerHTML=`<div class="card"><p class="err">${esc(e.message)}</p><button onclick="location.reload()">Try again</button></div>`}}
+async function start(){busy('Loading your account…');try{const[me]=await Promise.all([api('me').catch(()=>({admin:false})),load()]);ADMIN=!!me.admin;COLS=me.colleges||[];
+  const col=ls.get('college');if(P&&P.name&&col&&!P.college_code){P.college_code=col;sb.from('profiles').update({college_code:col}).eq('id',U.id).then(()=>{})}render()}catch(e){app.innerHTML=`<div class="card"><p class="err">${esc(e.message)}</p><button onclick="location.reload()">Try again</button></div>`}}
 boot();
 }
 

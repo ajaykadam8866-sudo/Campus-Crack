@@ -214,3 +214,15 @@ footer{border-top:1px solid var(--line);text-align:center}
 .logo svg{width:34px;height:34px;flex:none;filter:drop-shadow(0 6px 14px rgba(47,107,255,.45))}
 .logo .wm{font-family:"Plus Jakarta Sans",Figtree,system-ui,sans-serif;font-weight:800;color:var(--ink)}
 .logo .ai{font:800 11px/1 Figtree,system-ui,sans-serif;letter-spacing:.08em;padding:4px 7px;border-radius:6px;background:var(--blueS);color:light-dark(#2f6bff,#8eadff);border:1px solid light-dark(#c9d5f5,rgba(47,107,255,.45))}
+
+/* ---- growth features: verdict, plan, feedback, applications, practice ---- */
+.verdict{border-left:6px solid var(--amber)}.verdict.okc{border-left-color:var(--green)}.verdict.bad{border-left-color:var(--red)}
+.verdict .vd{font-size:28px;margin:4px 0 6px}.verdict.okc .vd{color:var(--green)}.verdict.bad .vd{color:var(--red)}.verdict.wait .vd{color:var(--amber)}
+.plan{list-style:none;padding:0;margin:10px 0 0}.plan li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.plan li>span{flex:1 1 auto;min-width:0}
+.plan li.on>span{opacity:.6}.plan .tick{flex:0 0 32px;width:32px;height:32px;min-height:32px;padding:0;border-radius:50%;background:transparent;border:2px solid var(--line);color:var(--green);font-weight:800}.plan li.on .tick{border-color:var(--green)}
+.stars{display:flex;gap:4px;margin:6px 0 4px}.fbw .star{background:transparent;border:0;padding:2px 4px;min-height:0;font-size:32px;line-height:1;color:var(--line);box-shadow:none}.fbw .star.on{color:var(--saffron)}
+.fbrow{border-top:1px solid var(--line);padding:10px 0}.fbrow .stars{display:inline;color:var(--saffron)}
+pre.draft{white-space:pre-wrap;word-break:break-word;font:15px/1.6 Figtree,sans-serif;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0 0}
+.cert{border-color:var(--saffron)}
+select{max-width:100%}
+.btn.gh{color:var(--ink)}
