@@ -25,7 +25,7 @@ const SVC={cv:{n:'CV diagnosis & feedback',d:'Recruiter-style CV score, gaps and
 SVC.apply={n:'Job application and messages (free)',d:'Application email, cover letter, LinkedIn and WhatsApp messages, follow-ups and thank-you notes for any job.'};
 SVC.gd={n:'Group discussion practice',d:'Open a campus GD topic, respond to other participants by name and summarise.'};
 SVC.screen={n:'AI screening round',d:'Timed one-way video questions, like the AI screening many companies run before a human interview.'};
-SVC.nego={n:'Offer negotiation practice',d:'Role-play a campus job offer with an AI HR manager and learn to negotiate politely.'};
+SVC.nego={n:'Salary negotiation practice',d:'First offer or counter offer: learn to justify your number with logic HR accepts.'};
 const ORDER=['cv','fix','apply','voice','video','expert'],PRAC=['gd','screen','nego'],PAID=['fix','voice','video','expert','gd','screen','nego'];
 const COMPANIES=['TCS','Infosys','Wipro','Accenture','Cognizant','Capgemini','HCLTech','Tech Mahindra','Deloitte','IBM'];
 const SITE=location.origin+location.pathname;
@@ -485,17 +485,17 @@ function applyView(){if(!cvOk())return go('cvcheck','review');const a=arg?APPS.f
 /* ---------- practice zone: group discussion, AI screening, negotiation ---------- */
 const PHOW={gd:['Read the topic and the other participants\u2019 points. They are read out to you.','Answer three turns out loud: open the discussion, respond to a participant by name, then summarise.','AI reviews your content, initiative, listening, structure and leadership.'],
  screen:['Four questions, one at a time, on your camera. Each question gives you 30 seconds to think.','Recording starts by itself and stops at 90 seconds. One take only, like the real AI screening rounds.','AI reviews relevance, structure, confidence on camera and timing.'],
- nego:['You get a practice job offer from an AI HR manager. It speaks to you.','Answer three turns out loud: react to the offer, handle the push-back, and respond to an extra condition.','AI reviews your tone, how you justify your ask, flexibility and how you close.']};
+ nego:['Pick a scenario: a first offer where you ask for a hike, or a counter offer when you hold another offer.','An AI HR manager speaks to you. Answer three turns out loud: your ask, your justification, and your close.','AI marks every reason you give as strong or weak, shows how to say it better, and gives you a model negotiation.']};
 function phub(k){const act=PRS.find(x=>x.kind===k&&x.status==='active'),past=PRS.filter(x=>x.kind===k&&x.status==='done').reverse();
   app.innerHTML=`${back()}<h1>${SVC[k].n}</h1><p class="mute">${SVC[k].d}</p>
   <div class="card"><h2>How it works</h2><ol class="flow">${PHOW[k].map(x=>`<li><span>${x}</span></li>`).join('')}</ol><p class="sm mute">${k==='screen'?'Use your phone or laptop camera in a quiet, well-lit place.':'Use Chrome or Safari, allow the microphone, and find a quiet place.'}</p></div>
   ${act?`<div class="card upsell"><div style="flex:1 1 220px"><h2>Round in progress</h2><p class="sm">Pick up where you left off.</p></div><button data-act="go" data-v="prun" data-a="${act.id}">Continue</button></div>`
-   :access(k)?(!cvOk()?`<div class="card"><p>First confirm your CV details.</p><button data-act="go" data-v="cvcheck">Check my CV details</button></div>`:`<div class="card"><h2>Ready?</h2><p class="err" id="prErr" hidden></p><div class="btns"><button data-act="startPr" data-v="${k}">Start the round</button></div></div>`):payGate(k)}
+   :access(k)?(!cvOk()?`<div class="card"><p>First confirm your CV details.</p><button data-act="go" data-v="cvcheck">Check my CV details</button></div>`:k==='nego'?negoGuide(true)+negoSetup():`<div class="card"><h2>Ready?</h2><p class="err" id="prErr" hidden></p><div class="btns"><button data-act="startPr" data-v="${k}">Start the round</button></div></div>`):payGate(k)}
   ${past.length?`<div class="card"><h2>Your results</h2>${past.map(x=>`<div class="titlebar" style="margin:6px 0"><span><b>${x.report?.score}/100</b> \u00b7 ${esc(x.report?.verdict||'')} <span class="sm mute">\u00b7 ${fmt(x.finished_at)}</span></span><button class="gh" data-act="go" data-v="preport" data-a="${x.id}">Open</button></div>`).join('')}</div>`:''}`}
 const prKey=id=>'prc:'+id;
 function pContext(pr){const d=pr.data;
   if(pr.kind==='gd')return `<div class="card"><span class="sm mute">Group discussion topic</span><h2>${esc(d.topic)}</h2>${d.background?`<p class="sm">${esc(d.background)}</p>`:''}<p class="sm mute">Other participants: ${d.participants.map(p=>esc(p.name)).join(', ')}</p></div>`;
-  if(pr.kind==='nego'){const o=d.offer||{};return `<div class="card"><span class="sm mute">Practice offer (role-play)</span><h2>${esc(o.company)}</h2><div class="stats">${stat('CTC',o.ctc_lpa+' LPA')}${stat('Fixed',o.fixed_lpa+' LPA')}${stat('Location',o.location||'\u2013')}</div><p class="sm">Variable: ${esc(o.variable||'\u2013')} \u00b7 Bond: ${esc(o.bond||'none')} \u00b7 Joining: ${esc(o.joining||'\u2013')}</p></div>`}
+  if(pr.kind==='nego'){const o=d.offer||{};return `<div class="card"><span class="sm mute">Practice offer (role-play)</span><h2>${esc(o.company)}</h2><div class="stats">${stat('CTC',o.ctc_lpa+' LPA')}${stat('Fixed',o.fixed_lpa+' LPA')}${stat('Location',o.location||'\u2013')}</div><p class="sm">Variable: ${esc(o.variable||'\u2013')} \u00b7 Bond: ${esc(o.bond||'none')} \u00b7 Joining: ${esc(o.joining||'\u2013')}</p><p class="sm"><b>${d.scenario==='counter'?`Scenario 2: you hold an offer from ${esc(d.other?.company)} at ${esc(d.other?.ctc_lpa)} LPA.`:`Scenario 1: first offer${d.expected?`, you hope for ${esc(d.expected)} LPA`:''}.`}</b></p></div>${negoGuide(false)}`}
   return `<div class="card sm">One take per question. 30 seconds to think, then recording starts by itself and stops at 90 seconds. Look at the camera lens.</div>`}
 function pRun(){if(typeof arg==='string')arg={id:arg};const pr=PRS.find(x=>x.id===arg?.id);if(!pr)return go('home');if(pr.status==='done')return go('preport',pr.id);
   const steps=pr.data.steps,saved=ls.get(prKey(pr.id))||{},si=Math.min(arg.si??Math.max(0,steps.findIndex(s=>!saved[s.id])),steps.length-1),s=steps[si],have=saved[s.id],video=pr.kind==='screen',all=steps.every(x=>saved[x.id]);arg.si=si;
@@ -530,7 +530,9 @@ function pReport(){const pr=PRS.find(x=>x.id===arg),r=pr?.report;if(!r)return go
   app.innerHTML=`${back('results','My results')}<div class="titlebar"><h1>${SVC[pr.kind].n}: your result</h1><div class="btns"><button class="gh" data-act="sharePr" data-v="${pr.id}">Share my score</button></div></div><p class="mute">${longDate(pr.finished_at)}${pr.kind==='gd'?` \u00b7 ${esc(pr.data.topic)}`:''}</p>
   <div class="card score"><div class="big">${r.score}<small>/100</small></div><div style="flex:1 1 260px"><span class="chip ${/Needs/.test(r.verdict||'')?'wait':'okc'}">${esc(r.verdict)}</span><p>${esc(r.summary)}</p>${r.body_language?`<p class="sm"><b>Body language:</b> ${esc(r.body_language)}</p>`:''}</div></div>
   <div class="card"><h2>Scores</h2>${(r.criteria||[]).map(c=>bars({v:c.score},[['v',c.name]])+`<p class="ev">${esc(c.note)}</p>`).join('')}</div>
+  ${pr.kind==='nego'?reasonsCard(r):''}
   <div class="card"><h2>Three things to do next time</h2><ul class="ticks">${(r.tips||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul><div class="btns"><button data-act="go" data-v="${pr.kind}">Practise again</button></div></div>
+  ${pr.kind==='nego'?scriptCard(pr):''}
   <div class="card"><h2>Turn by turn</h2>${pr.data.steps.map((s,i)=>{const a=(r.answers||[]).find(x=>x.id===s.id)||{};return `<details><summary>Step ${i+1}: ${esc(s.task)}</summary><span class="lbl">They said</span><p>${esc(s.say)}</p><span class="lbl">What you said</span><p>${esc(a.transcript||'(not answered)')}</p><span class="lbl">Feedback</span><p>${esc(a.feedback)}</p><span class="lbl">A stronger answer</span><p>${esc(a.better)}</p></details>`}).join('')}</div>${fbWidget('practice',pr.id)}`}
 
 /* ---------- college dashboard (placement officers) ---------- */
@@ -604,6 +606,26 @@ function afterBlock(a){const f=a.data.after;
   ${box('afWa2','WhatsApp result follow-up',f.whatsapp_followup,`<a class="btn gh" target="_blank" rel="noopener" href="${esc(waLink(f.whatsapp_followup))}">WhatsApp</a>`)}
   <details class="card"><summary>Had another round? Write new messages</summary>${afterForm(a.id)}</details>`}
 
+/* ---------- negotiation coaching ---------- */
+const NEGO_STRONG=['Skills, tools or certifications that match the job description','Results from your projects or internship, with numbers','Market salary for this role and city (salary sites, seniors\u2019 offers)','Another offer, stated calmly with exact numbers, no threats','A separate non-salary ask: joining bonus, relocation allowance, earlier appraisal'];
+const NEGO_WEAK=['\u201cRelocation will cost me a lot\u201d used as the reason for more salary','\u201cI\u2019m not taking the other offer because of its location\u201d','\u201cI don\u2019t like the other role\u201d, with no value you bring here','Rent, loans, family expenses','\u201cMy friend got more\u201d, \u201cI deserve more\u201d, threats or ultimatums'];
+function negoGuide(open){return `<details class="card" ${open?'open':''}><summary><b>Before you start: strong vs weak reasons</b></summary>
+  <p class="sm">HR agrees when your reason is <b>logical and about the value you bring</b>, not your personal situation.</p>
+  <div class="g2"><div><span class="chip okc">Strong reasons</span><ul class="ticks">${NEGO_STRONG.map(x=>`<li>${x}</li>`).join('')}</ul></div><div><span class="chip wait">Weak reasons</span><ul>${NEGO_WEAK.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>
+  <p class="sm"><b>Relocation tip:</b> don\u2019t use relocation cost to ask for a higher salary. Ask separately: \u201cCould the company support a one-time relocation allowance?\u201d</p>
+  <span class="lbl">A simple formula</span><ol class="sm"><li>Thank them and show interest in the role.</li><li>Ask for a specific number.</li><li>Justify it with value: skills, results, market data.</li><li>Stay flexible: offer an alternative (joining bonus, review in 6 months).</li><li>Close with a clear next step.</li></ol>
+  <p class="sm mute">Example: \u201cThank you, I\u2019m excited about this role. Based on my Python and SQL project work, which matches your JD, and the 5.5 LPA range for this role in Pune, could we look at 5.2 LPA? If the fixed pay is final, a joining bonus would also work for me.\u201d</p></details>`}
+function negoSetup(){return `<div class="card"><h2>Choose your scenario</h2>
+  <label class="check"><input type="radio" name="ngSc" value="first" checked data-act="ngSc"><span><b>Scenario 1: First offer.</b> HR gives you an offer and you ask for a hike.</span></label>
+  <label class="check"><input type="radio" name="ngSc" value="counter" data-act="ngSc"><span><b>Scenario 2: Counter offer.</b> You already hold another offer and negotiate with this company.</span></label>
+  <div class="g2"><div><label for="ngExp">Salary you are hoping for <small>(LPA, optional)</small></label><input id="ngExp" inputmode="decimal" placeholder="e.g. 5"></div></div>
+  <div id="ngOther" hidden><div class="g2"><div><label for="ngOCo">Other company</label><input id="ngOCo" placeholder="e.g. Infosys"></div><div><label for="ngOCtc">Other offer CTC <small>(LPA)</small></label><input id="ngOCtc" inputmode="decimal" placeholder="e.g. 4.5"></div><div><label for="ngORole">Other role <small>(optional)</small></label><input id="ngORole"></div></div></div>
+  <p class="err" id="prErr" hidden></p><div class="btns"><button data-act="startPr" data-v="nego">Start the negotiation</button></div></div>`}
+function reasonsCard(r){if(!(r.reasons||[]).length)return'';
+  return `<div class="card"><h2>Your justifications, as HR sees them</h2>${r.reasons.map(x=>`<div class="fbrow"><span class="chip ${x.type==='strong'?'okc':'wait'}">${x.type==='strong'?'Strong':'Weak'}</span> <b>\u201c${esc(x.said)}\u201d</b><p class="sm">${esc(x.why)}</p>${x.type==='strong'?'':`<p class="sm"><b>Say it like this:</b> ${esc(x.better)}</p>`}</div>`).join('')}</div>`}
+function scriptCard(pr){const r=pr.report;if(!(r.script||[]).length)return'';
+  return `<div class="card"><h2>A model negotiation</h2><p class="sm mute">How a well-prepared candidate could have answered each turn.</p>${pr.data.steps.map((s,i)=>`<span class="lbl">HR: ${esc(s.say)}</span><p>${esc(r.script[i]||'')}</p>`).join('')}</div>`}
+
 /* ---------- PDF ---------- */
 const clean=s=>String(s??'').replace(/[\u201C\u201D]/g,'"').replace(/[\u2018\u2019]/g,"'").replace(/[\u2013\u2014]/g,'-').replace(/\u20b9/g,'Rs ').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g,'');
 function pdf(title,sub,blocks,file){const d=new window.jspdf.jsPDF({unit:'pt',format:'a4'}),PW=d.internal.pageSize.getWidth(),H=d.internal.pageSize.getHeight(),M=48,W=PW-2*M;let y=M;
@@ -673,8 +695,12 @@ const ACT={
    if(!co||!ro||jd.length<80){er.textContent='Add the company name, the role and the full job description.';er.hidden=false;return}
    busy(`Writing your application for ${ro} at ${co}… about 30 seconds.`);try{const r=await api('draftApplication',{company:co,role:ro,jd,manager});APPS.unshift(r.application);go('apply',r.application.id)}catch(x){go('apply');const e=$('aErr');if(e){e.textContent=x.message;e.hidden=false}}},
  pdfCover:b=>{const a=APPS.find(x=>x.id===b.dataset.v);pdf('Cover letter',`${P.name} | ${a.role} at ${a.company} | ${longDate()}`,String(a.data.cover_letter||'').split(/\n\s*\n/).map(p=>({p})),`Cover-Letter-${fn(a.company)}-${fn(P.name)}.pdf`)},
- startPr:async b=>{const k=b.dataset.v;busy('Preparing your round…');try{const r=await api('startPractice',{kind:k});PRS.push(r.practice);await load();go('prun',{id:r.practice.id})}catch(x){go(k);const e=$('prErr');if(e){e.textContent=x.message;e.hidden=false}else toast(x.message)}},
+ startPr:async b=>{const k=b.dataset.v,body={kind:k};
+   if(k==='nego'){const sc=document.querySelector('input[name=ngSc]:checked')?.value||'first',er=$('prErr');er.hidden=true;Object.assign(body,{scenario:sc,expected:$('ngExp').value.trim(),other_company:$('ngOCo').value.trim(),other_ctc:$('ngOCtc').value.trim(),other_role:$('ngORole').value.trim()});
+     if(sc==='counter'&&!(+body.other_ctc>0)){er.textContent='Enter the other offer\'s CTC in LPA, for example 4.5.';er.hidden=false;return}}
+   busy('Preparing your round…');try{const r=await api('startPractice',body);PRS.push(r.practice);await load();go('prun',{id:r.practice.id})}catch(x){go(k);const e=$('prErr');if(e){e.textContent=x.message;e.hidden=false}else toast(x.message)}},
  pListen:()=>{const pr=PRS.find(x=>x.id===arg.id);speak(pr.data.steps[arg.si].say)},
+ ngSc:()=>{const c=document.querySelector('input[name=ngSc]:checked')?.value==='counter';$('ngOther').hidden=!c},
  pThink:()=>pThink(),pRec:()=>pRec(),
  pGo:b=>{if(PREC){try{PREC.rec?.cancel();PREC.preview?.getTracks().forEach(t=>t.stop())}catch(e){}clearInterval(PREC.timer);PREC=null}arg={...arg,si:+b.dataset.v,silent:false};pRun();window.scrollTo(0,0)},
  pSubmit:()=>pSubmit(),
@@ -695,7 +721,7 @@ const ACT={
  cSend:async()=>{const bk=ADM.bookings.find(x=>x.id===arg),review=cRead(bk),m=$('cSent');if(!review.summary&&!review.improve){m.textContent='Add at least a summary or what to improve.';return}
    m.textContent='Sending…';try{const r=await api('expertSend',{id:bk.id,review,notes:bk.notes});bk.review=review;bk.status='done';m.textContent=r.emailed?'Sent and emailed to the student.':'Sent. The student sees it in CampusCrack.'}catch(x){m.textContent=x.message}}};
 function confirmBox(){return window.confirm?confirm('Cancel this interview? Your recorded answers for it will not be used.'):true}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='A'&&!b.dataset.v&&b.getAttribute('href')!=='#')return;e.preventDefault();ACT[b.dataset.act]?.(b)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='A'&&!b.dataset.v&&b.getAttribute('href')!=='#')return;if(b.tagName!=='INPUT')e.preventDefault();ACT[b.dataset.act]?.(b)});
 
 /* ---------- start ---------- */
 async function boot(){if(!CFG.SUPABASE_URL||CFG.SUPABASE_URL.includes('YOUR-')){app.innerHTML='<div class="card"><h2>Almost there</h2><p>Fill in config.js with your Supabase details (see README step 3).</p></div>';return}
